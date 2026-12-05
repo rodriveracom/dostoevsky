@@ -1,4 +1,4 @@
-# written by go1.24.7 with rust/testdata/internal_vectors_test.go.txt; do not edit
+# written by go1.27.0 with rust/testdata/internal_vectors_test.go.txt; do not edit
 N -7365672d303030303030303030303030303030312e6c6f67- -> 1 true
 N -7365672d303030303030303030303030303030302e6c6f67- -> 0 false
 N -7365672d303030303030303030303030303066662e6c6f67- -> 255 true

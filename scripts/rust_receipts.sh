@@ -3,10 +3,16 @@
 #
 #   scripts/rust_receipts.sh rust/receipts/<name>
 #   scripts/rust_receipts.sh --self-test      checks only how the script treats its directory and its files
+#   scripts/rust_receipts.sh --claim-probe [rounds]
+#                                             only the claim of the directory: eight callers at once, 3000 rounds
+#                                             unless another number is given, with the system's mkdir and with one
+#                                             that reports success for a directory that is already there
 #
-# The directory must not exist yet: the script makes it, and so one run has it to itself. If anything is there, an
-# empty directory included, the script writes nothing and exits with status 3.
+# The directory must not exist yet: the script makes it and claims it, and so one run has it to itself. If anything
+# is there, an empty directory included, the script writes nothing and exits with status 3.
 #
+# claimed                     one line, created with the directory: the file whose exclusive creation gives the
+#                             directory to one run
 # environment.txt             what the receipts were made from and with: the commit and its tree, whether the working
 #                             tree was clean, whether Cargo.lock is the committed one, the machine, Go, Rust, and the
 #                             version and source of the subtle crate. A line that begins NOT_RUN names something this
@@ -46,10 +52,46 @@ cd "$root"
 out=${1:?give the directory to write the receipts into, or --self-test}
 export PYTHONDONTWRITEBYTECODE=1
 
-# claim <path>: makes the directory and succeeds only if this call made it, so two runs cannot both have one. The
-# directories above it are made first; the last mkdir, without -p, is the claim.
-claim() { mkdir -p -- "$(dirname -- "$1")" && mkdir -- "$1"; }
-if [ "$out" != --self-test ] && ! claim "$out"; then
+# claim <path>: succeeds for one caller only, the one whose receipts the directory will hold, and never for a path
+# where something already is. What decides is not mkdir: a mkdir that reports success to two callers at once, as
+# some do, would give two runs one directory. Any number of callers may make the directory; the claim is the file
+# `claimed` inside it, which the shell creates under `set -C`, that is with O_CREAT and O_EXCL in one open, so the
+# system gives it to exactly one. The file stays: a caller that saw no directory before the winner made it may come
+# to the file at any later time, and must find it.
+claim() {
+ if [ -e "$1" ] || [ -L "$1" ]; then return 1; fi
+ mkdir -p -- "$1" 2>/dev/null
+ [ -d "$1" ] || return 1
+ ( set -C; echo "claimed by one run of scripts/rust_receipts.sh" > "$1/claimed" ) 2>/dev/null
+}
+# claim_probe <rounds> <place>: in each round eight callers claim one new directory together. Prints how many
+# rounds had more than one winner and how many had none, and fails unless both are 0.
+claim_probe() {
+ local rounds=$1 place=$2 round run won many=0 none=0
+ for ((round = 1; round <= rounds; round++)); do
+  mkdir -p "$place/won"
+  for run in 1 2 3 4 5 6 7 8; do
+   { claim "$place/raced" && : > "$place/won/$run"; } &
+  done
+  wait
+  won=$(ls "$place/won" | wc -l | tr -d ' ')
+  if [ "$won" -gt 1 ]; then many=$((many + 1)); elif [ "$won" = 0 ]; then none=$((none + 1)); fi
+  rm -rf "$place/raced" "$place/won"
+ done
+ echo "rounds=$rounds more-than-one-winner=$many no-winner=$none"
+ [ "$many" = 0 ] && [ "$none" = 0 ]
+}
+# The system's mkdir, by its path, and a stand-in for a mkdir that is not exclusive: one that answers as `mkdir -p`
+# does, with success, whoever made the directory. The claim must not rest on mkdir at all, and the probe is run
+# with both. The stand-in calls the program by its path and not through `command`: in a group that runs in the
+# background, as each of the probe's callers does, the bash 3.2 of macOS replaces the caller with the program that
+# `command` names, and nothing after it runs. Every caller then ended inside its mkdir and no round had a winner.
+system_mkdir=$(type -P mkdir)
+lenient_mkdir() {
+ [ -x "$system_mkdir" ] || return 1
+ mkdir() { "$system_mkdir" -p "$@"; }
+}
+if [ "$out" != --self-test ] && [ "$out" != --claim-probe ] && ! claim "$out"; then
  echo "rust_receipts.sh: $out cannot be made anew; nothing was written" >&2
  exit 3
 fi
@@ -61,14 +103,24 @@ identity() {
  echo "$commit $tree $lock"
 }
 # changed <directory>: the paths of the checkout that differ from the commit, leaving out the directory when it is
-# inside the checkout. Outside it there is nothing to leave out, and git refuses a path that is not its own.
+# inside the checkout. Outside it there is nothing to leave out, and git refuses a path that is not its own. The
+# directory is left out by its name as it is spelled: a `*`, a `?` or a `[` in the name stands for itself, and
+# does not leave out a path beside the directory that it would match as a pattern.
 changed() {
  local inside
- inside=$(cd "$1" 2>/dev/null && pwd -P) || inside=$1
+ inside=$(cd -- "$1" 2>/dev/null && pwd -P) || inside=$1
  case "$inside/" in
- "$root"/*) git status --porcelain -- . ":(exclude)${inside#"$root"/}" ;;
+ "$root"/*) git status --porcelain -- . ":(exclude,literal)${inside#"$root"/}" ;;
  *) git status --porcelain ;;
  esac
+}
+# differing <directory>: how many paths those are. The directory is the run's own, which the claim has made and
+# written `claimed` into before anything is read: counted, it would make every run inside the checkout one from a
+# working tree that is not clean. Any other path that differs counts.
+differing() {
+ local paths
+ paths=$(changed "$1") || return 1
+ if [ -z "$paths" ]; then echo 0; else echo "$paths" | wc -l | tr -d ' '; fi
 }
 sha256() {
  local sum
@@ -78,7 +130,7 @@ sha256() {
 began=$(identity) || { echo "rust_receipts.sh: the commit, its tree or Cargo.lock cannot be read" >&2; exit 3; }
 commit=${began%% *}
 tree=$(git rev-parse 'HEAD^{tree}')
-dirty=$(git status --porcelain | wc -l | tr -d ' ')
+dirty=$(differing "$out") || { echo "rust_receipts.sh: the working tree cannot be read" >&2; exit 3; }
 locked=$(git show HEAD:rust/Cargo.lock | cksum)
 present=$(cksum < rust/Cargo.lock)
 # A failure to write or to read back what was written. It is kept in a variable, not in a file: the directory may be
@@ -108,6 +160,15 @@ as_published() {
  sum=$(sha256 "$2") || return 1
  [ "$sum" = "$(cat "$work/published/$1")" ]
 }
+if [ "$out" = --claim-probe ]; then
+ rounds=${2:-3000}; failed=0
+ echo "the system's mkdir: $system_mkdir"
+ claim_probe "$rounds" "$work/probe" || failed=1
+ lenient_mkdir || { echo "the system's mkdir was not found"; exit 1; }
+ echo "a mkdir that reports success for a directory that is there:"
+ claim_probe "$rounds" "$work/probe" || failed=1
+ exit $failed
+fi
 if [ "$out" = --self-test ]; then
  # The script's own handling of a directory that holds something, of a file it cannot write and of one that is cut
  # short, without running any part.
@@ -115,11 +176,22 @@ if [ "$out" = --self-test ]; then
  expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got $2, want $3"; failed=1; fi; }
  claim "$work/under/new"; expect "a directory that is not there yet can be claimed" "$?" 0
  claim "$work/under/new" 2>/dev/null; expect "it cannot be claimed a second time" "$?" 1
- for run in 1 2 3 4 5 6 7 8; do
-  { claim "$work/raced" 2>/dev/null && : > "$work/winner.$run"; } &
- done
- wait
- expect "of eight that claim one directory together, one has it" "$(ls "$work" | grep -c '^winner[.]')" 1
+ expect "the claimed directory holds the claim and nothing else" "$(ls -A "$work/under/new")" claimed
+ mkdir "$work/there"; claim "$work/there" 2>/dev/null; expect "a directory that is there is not claimed" "$?" 1
+ expect "and nothing is put into it" "$(ls -A "$work/there" | wc -l | tr -d ' ')" 0
+ : > "$work/file"; claim "$work/file" 2>/dev/null; expect "nor is a file" "$?" 1
+ ln -s nowhere "$work/link"; claim "$work/link" 2>/dev/null; expect "nor a link that leads nowhere" "$?" 1
+ expect "of eight that claim one directory together, one has it, in each of 200 rounds" \
+  "$(claim_probe 200 "$work/probe")" "rounds=200 more-than-one-winner=0 no-winner=0"
+ # The same when mkdir itself tells every caller that it made the directory: the claim does not rest on it. First
+ # the stand-in is shown to be one: the system's mkdir refuses a directory that is there, the stand-in reports
+ # success for it, and a caller in the background goes on after the stand-in, as the probe's callers must.
+ "$system_mkdir" "$work/there" 2>/dev/null; expect "the system's mkdir refuses a directory that is there" "$?" 1
+ (lenient_mkdir && mkdir "$work/there") 2>/dev/null; expect "the stand-in reports success for it" "$?" 0
+ expect "and a caller in the background goes on after the stand-in" \
+  "$(lenient_mkdir; { mkdir "$work/there" && echo went on; } & wait)" "went on"
+ expect "of eight that claim one directory together with the stand-in, one has it, in each of 200 rounds" \
+  "$(lenient_mkdir; claim_probe 200 "$work/probe")" "rounds=200 more-than-one-winner=0 no-winner=0"
  # The next three run the script as a caller does: it must refuse, and leave what is there as it was.
  mkdir "$work/empty"
  bash scripts/rust_receipts.sh "$work/empty" >/dev/null 2>&1; expect "an empty directory that is there is refused" "$?" 3
@@ -154,7 +226,14 @@ if [ "$out" = --self-test ]; then
  # The check of the working tree, for a directory inside the checkout and for one outside it.
  changed "$work/receipts" >/dev/null 2>&1; expect "a directory outside the checkout: the whole checkout is checked" "$?" 0
  inside="$root/rust/receipts/self-test.$$"
+ before=$(differing "$inside")
  if claim "$inside"; then
+  # What a run reads at its start, with its directory claimed and inside the checkout.
+  expect "a claimed directory inside the checkout does not count as a path that differs" "$(differing "$inside")" "$before"
+  : > "$inside.beside"
+  expect "a new file beside it does" "$(differing "$inside")" "$((before + 1))"
+  rm -f "$inside.beside"
+  expect "and no longer when it is gone" "$(differing "$inside")" "$before"
   : > "$inside/x"
   expect "a directory inside the checkout shows when it is not left out" "$(git status --porcelain | grep -c "self-test.$$")" 1
   changed "$inside" >/dev/null 2>&1; expect "a directory inside the checkout: the check runs" "$?" 0
@@ -162,6 +241,19 @@ if [ "$out" = --self-test ]; then
   rm -rf "$inside"   # made by the claim just above
  else
   expect "a directory inside the checkout can be made for the test" 1 0
+ fi
+ # A directory whose name is a pattern: it leaves out itself, and not the file beside it that the pattern matches.
+ starred="$root/rust/receipts/self-test.$$.*"
+ before=$(differing "$starred")
+ if claim "$starred"; then
+  expect "a claimed directory whose name is a pattern does not count" "$(differing "$starred")" "$before"
+  : > "$root/rust/receipts/self-test.$$.beside"
+  expect "a file beside it that the pattern matches does" "$(differing "$starred")" "$((before + 1))"
+  expect "and it is the one that shows" "$(changed "$starred" | grep -c "self-test.$$.beside")" 1
+  rm -f "$root/rust/receipts/self-test.$$.beside"
+  rm -rf "$starred"   # made by the claim just above; quoted, the name is not a pattern to the shell
+ else
+  expect "a directory whose name is a pattern can be made for the test" 1 0
  fi
  # A driver that cannot be hashed is a failure, not an empty hash.
  sha256 "$work/no-such-driver" >/dev/null 2>&1; expect "a file that cannot be hashed" "$?" 1
@@ -296,7 +388,7 @@ part "write deadline" write-deadline.txt deadline
 part "differential, Go against Go, six runs" differential-go-go.txt go_go
 part "differential, Go against Rust" differential-go-rust.txt python3 scripts/differential.py --engine go=$go_driver --engine rust=$rust_driver
 part "conformance, both engines" conformance.txt python3 scripts/conformance.py --engine go=$go_driver --engine rust=$rust_driver
-part "the two tools, Go's against Rust's" tools-compare.txt python3 scripts/cli_compare.py --go-driver $go_driver \
+part "the two tools, Go's against Rust's" tools-compare.txt python3 scripts/cli_compare.py --all-cases --go-driver $go_driver \
  --go-repair "$work/drivers/dost-repair-go" --rust-repair "$work/drivers/dost-repair-rust" \
  --go-storage "$work/drivers/dost-storage-go" --rust-storage "$work/drivers/dost-storage-rust"
 

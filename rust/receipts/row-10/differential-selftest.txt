@@ -53,6 +53,11 @@ ok    below as a path: status 2, want 2
 ok    below as the parent: status 2, want 2
 ok    below that is not text: status 2, want 2
 ok    no formats: status 2, want 2
+ok    the workflow format, an input as text, as bytes and by size: status 0, want 0
+ok    an input that is a number: status 2, want 2
+ok    a failure whose bytes are not text: status 2, want 2
+ok    an input size beside an input: status 2, want 2
+ok    an input size too small to be a string: status 2, want 2
 ok    a request without an op: status 2, want 2
 ok    a trace that is not JSON: status 2, want 2
 ok    streams: the same bytes and status: status 0, want 0
@@ -74,6 +79,6 @@ ok    backup directories with other numbers: the same tree
 ok    backup directories with other content: another tree
 ok    backup directories with another destination: another tree
 ok    backup directories with a file of that name: another tree
-75 cases, 0 failed
+80 cases, 0 failed
 exit status 0
 end of differential-selftest.txt

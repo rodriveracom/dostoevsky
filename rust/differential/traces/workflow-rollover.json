@@ -1,0 +1,865 @@
+{
+ "about": "The workflow store killed, and failed, while a write starts a second segment. 34 large runs nearly fill the first. The next start is killed before the append, in the middle of it, after the segment is synced and before the witness, at the new segment's write and sync, at the publication of RANGE and at the directory sync of the roll; each time the store is opened again, the run is absent and the successor is gone. The same points then fail without ending the process. Last, the start is killed after the witness: the run is there, in the second segment.",
+ "formats": [
+  "workflow"
+ ],
+ "requests": [
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r0",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r1",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r2",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r3",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r4",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r5",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r6",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r7",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r8",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r9",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r10",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r11",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r12",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r13",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r14",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r15",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r16",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r17",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r18",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r19",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r20",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r21",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r22",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r23",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r24",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r25",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r26",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r27",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r28",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r29",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r30",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r31",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r32",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r33",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r34",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "arm",
+   "point": "workflow.before_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k1",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k1",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.mid_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k2",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k2",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_segment_sync_before_witness",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k3",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k3",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.write",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k4",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k4",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.sync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k5",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k5",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "range.publish",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k6",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k6",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "dirsync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k7",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k7",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.before_append",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f8",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f8",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f8",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.mid_append",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f9",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f9",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f9",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_segment_sync_before_witness",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f10",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f10",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f10",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.write",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f11",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f11",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f11",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.sync",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f12",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f12",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f12",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "range.publish",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f13",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f13",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f13",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "dirsync",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f14",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f14",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f14",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_witness_before_reply",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "last",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "last",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "after",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input_size": 189000
+  },
+  {
+   "op": "wf_history",
+   "run": "after",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "last",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_history",
+   "run": "after",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  }
+ ]
+}

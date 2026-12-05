@@ -83,7 +83,7 @@ pub(crate) fn from_seg(e: SegError) -> Error {
     }
 }
 
-pub(crate) fn from_io(e: std::io::Error) -> Error {
+pub fn from_io(e: std::io::Error) -> Error {
     Error::other(crate::errors::go_io_text(&e))
 }
 

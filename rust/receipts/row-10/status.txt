@@ -7,7 +7,7 @@ PASS  0  differential self-test
 PASS  0  write deadline
 PASS  0  differential, Go against Go, six runs
 PASS  0  differential, Go against Rust
-FAIL  1  conformance, both engines
+PASS  0  conformance, both engines
 PASS  0  the two tools, Go's against Rust's
 PASS  0  working tree still clean after every part
 end of status.txt

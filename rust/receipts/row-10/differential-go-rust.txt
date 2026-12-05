@@ -38,6 +38,9 @@ same    seam-rearm [legacy]: rust against go: 10 replies (10 identical as bytes)
 same    seam-requests [legacy]: rust against go: 12 replies (12 identical as bytes), 0 files, 0 bytes
 same    store-kills [legacy]: rust against go: 28 replies (28 identical as bytes), 2 files, 1299 bytes
 same    store-kills [segmented]: rust against go: 42 replies (42 identical as bytes), 10 files, 1637 bytes
-39 comparisons: 0 different, 0 broken
+same    workflow [workflow]: rust against go: 206 replies (206 identical as bytes), 29 files, 92377 bytes
+same    workflow-kills [workflow]: rust against go: 186 replies (186 identical as bytes), 5 files, 11050 bytes
+same    workflow-rollover [workflow]: rust against go: 140 replies (140 identical as bytes), 7 files, 9080485 bytes
+42 comparisons: 0 different, 0 broken
 exit status 0
 end of differential-go-rust.txt

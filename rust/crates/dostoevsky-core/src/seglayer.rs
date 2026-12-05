@@ -15,12 +15,13 @@
 //!   waits for it on close. Here it is written before `roll` returns, as Go does with `sealAsync` off.
 
 use crate::admission::IndexFrequency;
+use crate::errors::{named, renamed};
 use crate::journal::join;
 use crate::journal::Truncation;
 use crate::logstate::{LogError, LogState};
 use crate::replay::{Applied, ReplayError, Replayer};
 use crate::seam;
-use crate::sync::sync_journal_data;
+use crate::sync::{sync_file, sync_journal_data};
 use dostoevsky_format::checkpoint3::{append_checkpoint3, Checkpoint3, CheckpointError, F3_CP_BEGIN};
 use dostoevsky_format::crc32c;
 use dostoevsky_format::frame3::{
@@ -35,7 +36,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -240,6 +241,8 @@ pub struct Segment {
     /// What a scan cut off the end.
     pub(crate) torn: Truncation,
     file: File,
+    /// The path the file was opened by, which the errors of its syncs name.
+    path: PathBuf,
     pub(crate) id: u64,
     /// The logical end: where the next append goes.
     pub(crate) end: i64,
@@ -279,7 +282,8 @@ fn create_new(path: &Path) -> io::Result<File> {
 }
 
 fn sync_directory(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all()
+    let opened = File::open(dir).map_err(|e| named("open", dir, e))?;
+    crate::sync::closing(sync_file(&opened, dir), opened, dir, true)
 }
 
 /// Makes segment `id` with `cp` as its start checkpoint: written under a temporary name, synced, renamed into
@@ -293,11 +297,12 @@ pub(crate) fn create_segment(dir: &Path, id: u64, cp: &Checkpoint3) -> Result<Se
     let file = create_new(&tmp)?;
     let written = file
         .write_all_at(&data, 0)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| std::fs::rename(&tmp, &final_path));
+        .map_err(|e| named("write", &tmp, e))
+        .and_then(|()| sync_file(&file, &tmp))
+        .and_then(|()| std::fs::rename(&tmp, &final_path).map_err(|e| renamed(&tmp, &final_path, e)));
     if let Err(e) = written {
         drop(file);
-        let _ = std::fs::remove_file(&tmp); // opening the log removes leftovers anyway
+        let _ = crate::journal::remove(&tmp); // opening the log removes leftovers anyway
         return Err(e.into());
     }
     if let Err(e) = sync_directory(dir) {
@@ -309,6 +314,8 @@ pub(crate) fn create_segment(dir: &Path, id: u64, cp: &Checkpoint3) -> Result<Se
         data_start: data.len() as i64,
         torn: Truncation::default(),
         file,
+        // Go keeps the handle it wrote the segment through, whose name is the staging one.
+        path: tmp,
         id,
         end: data.len() as i64,
         last_pos,
@@ -319,6 +326,12 @@ pub(crate) fn create_segment(dir: &Path, id: u64, cp: &Checkpoint3) -> Result<Se
 impl Segment {
     pub(crate) fn file(&self) -> &File {
         &self.file
+    }
+
+    /// Closes the segment's file and reports what the close gave, where Go checks `seg.f.Close()`. The error
+    /// names the operation and the path the file was opened by.
+    pub(crate) fn close_checked(self) -> io::Result<()> {
+        crate::sync::close_file(self.file, &self.path)
     }
 
     pub fn id(&self) -> u64 {
@@ -362,7 +375,7 @@ impl Segment {
             .write_all_at(frames, self.end as u64)
             .map_err(|e| write(e.into()))?;
         seam::at("segment.sync").map_err(|e| write(SegError::Injected(e)))?;
-        sync_journal_data(&self.file).map_err(|e| write(e.into()))?;
+        sync_journal_data(&self.file, &self.path).map_err(|e| write(e.into()))?;
         self.end += frames.len() as i64;
         (self.last_pos, self.last_crc) = (last_pos, last_crc);
         Ok(())
@@ -503,10 +516,8 @@ pub(crate) fn scan_segment_core(
     mut on_record: Option<&mut OnRecord<'_>>,
     mut on_start: Option<&mut OnStart<'_>>,
 ) -> Result<(Segment, LogState)> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(may_truncate)
-        .open(join(dir, seg_name(id)))?;
+    let path = join(dir, seg_name(id));
+    let file = OpenOptions::new().read(true).write(may_truncate).open(&path)?;
     let size = file.metadata()?.len() as i64;
     if size < SEG_HEADER_SIZE as i64 {
         return corrupt(id, 0, format!("{size} bytes, shorter than the header"));
@@ -576,10 +587,10 @@ pub(crate) fn scan_segment_core(
         if !may_truncate {
             return corrupt(id, at, "a sealed segment has a torn or partial tail");
         }
-        file.set_len(at as u64)?;
+        file.set_len(at as u64).map_err(|e| named("truncate", &path, e))?;
     }
     if may_truncate {
-        file.sync_all()?;
+        sync_file(&file, &path)?;
     }
     drop(reader);
     Ok((
@@ -587,6 +598,7 @@ pub(crate) fn scan_segment_core(
             data_start,
             torn: Truncation { at, bytes: size - at },
             file,
+            path,
             id,
             end: at,
             last_pos,
@@ -764,15 +776,15 @@ fn start_index(st: &LogState) -> SegIndex {
 /// contiguous, and the highest segment is replayed and its torn tail cut. With no segment the log is empty and
 /// waits for `start`. Go's `openSegLog`.
 pub(crate) fn open_seg_log(dir: &Path) -> Result<SegLog> {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    crate::goos::mkdir_all(dir)?;
     let mut ids = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
+    for entry in crate::goos::read_dir(dir).map_err(io::Error::from)? {
         // A name is bytes, as in Go, where a string holds any bytes: a staging name that is not UTF-8 is a
         // leftover like any other and is removed.
-        let name = entry?.file_name();
+        let name = entry.name;
         let bytes = name.as_bytes();
         if bytes.starts_with(b"seg-") && bytes.ends_with(b".tmp") {
-            std::fs::remove_file(join(dir, &name))?;
+            crate::journal::remove(&join(dir, &name))?;
             continue;
         }
         ids.extend(name.to_str().and_then(parse_seg_name));
@@ -969,15 +981,16 @@ impl SegLog {
     /// Writes a hint file beside the segments: under a temporary name, synced, renamed, the directory synced.
     fn write_hint(&self, name: &str, data: &[u8]) -> io::Result<()> {
         let (tmp, final_path) = (join(&self.dir, format!("{name}.tmp")), join(&self.dir, name));
-        let _ = std::fs::remove_file(&tmp); // a leftover from an attempt that crashed
+        let _ = crate::journal::remove(&tmp); // a leftover from an attempt that crashed
         let file = create_new(&tmp)?;
         let written = file
             .write_all_at(data, 0)
-            .and_then(|()| file.sync_all())
-            .and_then(|()| std::fs::rename(&tmp, &final_path));
+            .map_err(|e| named("write", &tmp, e))
+            .and_then(|()| sync_file(&file, &tmp))
+            .and_then(|()| std::fs::rename(&tmp, &final_path).map_err(|e| renamed(&tmp, &final_path, e)));
         drop(file);
         if let Err(e) = written {
-            let _ = std::fs::remove_file(&tmp);
+            let _ = crate::journal::remove(&tmp);
             return Err(e);
         }
         sync_directory(&self.dir)
@@ -1185,7 +1198,7 @@ impl SegLog {
 
     fn remove_segment_files(&self, id: u64) {
         for name in [seg_name(id), idx_name(id), filter_name(id)] {
-            let _ = std::fs::remove_file(join(&self.dir, name));
+            let _ = crate::journal::remove(&join(&self.dir, name));
         }
     }
 

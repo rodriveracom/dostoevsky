@@ -91,7 +91,7 @@ impl Replacement {
 impl Drop for Replacement {
     fn drop(&mut self) {
         if self.file.take().is_some() {
-            let _ = std::fs::remove_file(&self.path);
+            let _ = crate::journal::remove(&self.path);
         }
     }
 }
@@ -198,14 +198,10 @@ impl Inner {
             rebuilt.insert(p.clone(), updated);
         }
         fault("sync")?;
-        new.file
-            .as_ref()
-            .expect("not installed yet")
-            .sync_all()
-            .map_err(from_io)?;
+        crate::sync::sync_file(new.file.as_ref().expect("not installed yet"), &new.path).map_err(from_io)?;
         ctx.err()?;
         fault("rename")?;
-        std::fs::rename(&new.path, &path).map_err(from_io)?;
+        std::fs::rename(&new.path, &path).map_err(|e| from_io(crate::errors::renamed(&new.path, &path, e)))?;
         let file = new.file.take().expect("not installed yet");
         let old = self.journal_mut().replace(file, new.end);
         self.streams = rebuilt;
@@ -215,8 +211,8 @@ impl Inner {
         // The replacement is installed. If its directory entry may not be durable the node cannot tell whether a
         // crash would bring the old journal back, so it stops acknowledging writes until it is reopened.
         let synced = File::open(&dir)
-            .map_err(from_io)
-            .and_then(|d| fault("dirsync").and_then(|()| d.sync_all().map_err(from_io)));
+            .map_err(|e| from_io(crate::errors::named("open", &dir, e)))
+            .and_then(|d| fault("dirsync").and_then(|()| crate::sync::sync_file(&d, &dir).map_err(from_io)));
         if let Err(e) = synced {
             self.retired = Some(old);
             return Err(self.stop(format!(
@@ -232,9 +228,12 @@ impl Inner {
                 ..Default::default()
             };
             let frame = encode_frame(&fence).map_err(from_journal)?;
-            old.write_all_at(&frame, 0).map_err(from_io)?;
-            old.set_len(frame.len() as u64).map_err(from_io)?;
-            old.sync_all().map_err(from_io)
+            // The file that was replaced is still named by the journal's path, which it was opened by.
+            old.write_all_at(&frame, 0)
+                .map_err(|e| from_io(crate::errors::named("write", &path, e)))?;
+            old.set_len(frame.len() as u64)
+                .map_err(|e| from_io(crate::errors::named("truncate", &path, e)))?;
+            crate::sync::sync_file(&old, &path).map_err(from_io)
         });
         self.retired = Some(old);
         if let Err(e) = released {

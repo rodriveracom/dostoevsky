@@ -121,22 +121,13 @@ fn replace_workflow_metadata(dir: &Path, name: &str, data: &[u8]) -> Sealed<()> 
         .mode(0o600)
         .open(&tmp)
         .map_err(|e| named("open", &tmp, e))?;
-    f.write_all(data).map_err(|e| named("write", &tmp, e))?;
-    f.sync_all().map_err(|e| named("sync", &tmp, e))?;
-    drop(f);
-    // Go's `os.Rename` names both paths in its error.
-    std::fs::rename(&tmp, join(dir, name)).map_err(|e| {
-        let to = join(dir, name);
-        io::Error::new(
-            e.kind(),
-            format!(
-                "rename {} {}: {}",
-                tmp.display(),
-                to.display(),
-                crate::errors::go_io_text(&e)
-            ),
-        )
-    })?;
+    let written = f
+        .write_all(data)
+        .map_err(|e| named("write", &tmp, e))
+        .and_then(|()| crate::sync::sync_file(&f, &tmp));
+    crate::sync::closing(written, f, &tmp, true)?;
+    let to = join(dir, name);
+    std::fs::rename(&tmp, &to).map_err(|e| crate::errors::renamed(&tmp, &to, e))?;
     sync(&sync_path(dir))
 }
 
@@ -154,12 +145,11 @@ fn read_workflow_id(dir: &Path) -> io::Result<Vec<u8>> {
 
 /// The names in the segment directory `path`, in the order Go's `os.ReadDir` gives them.
 fn names_in(path: &Path) -> Sealed<Vec<std::ffi::OsString>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(path).map_err(|e| named("open", path, e))? {
-        names.push(entry.map_err(|e| named("readdir", path, e))?.file_name());
-    }
-    names.sort();
-    Ok(names)
+    let listed = crate::goos::read_dir(path).map_err(|e| match e {
+        crate::goos::ListError::Open(e) => named("open", path, e),
+        crate::goos::ListError::Read(e) => named("readdir", path, e),
+    })?;
+    Ok(listed.into_iter().map(|entry| entry.name).collect())
 }
 
 /// Checks a store that has no witness yet without writing to it: `RANGE` must begin at the first segment, and
@@ -245,10 +235,10 @@ impl Seal {
             format!("seg-{next:016x}.bloom"),
         ] {
             let name = join(path, name);
-            match std::fs::remove_file(&name) {
+            match crate::journal::remove(&name) {
                 Ok(()) => dirty = true,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(named("remove", &name, e).into()),
+                Err(e) => return Err(e.into()),
             }
         }
         let filename = join(path, seg_name(w.segment));
@@ -261,8 +251,11 @@ impl Seal {
                 .write(true)
                 .open(&filename)
                 .map_err(|e| named("open", &filename, e))?;
-            f.set_len(w.end as u64).map_err(|e| named("truncate", &filename, e))?;
-            f.sync_all().map_err(|e| named("sync", &filename, e))?;
+            let cut = f
+                .set_len(w.end as u64)
+                .map_err(|e| named("truncate", &filename, e))
+                .and_then(|()| crate::sync::sync_file(&f, &filename));
+            crate::sync::closing(cut, f, &filename, true)?;
         }
         if dirty {
             return sync(path);

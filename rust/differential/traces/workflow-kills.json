@@ -1,0 +1,1105 @@
+{
+ "about": "The workflow store killed, and failed, at each point of a write: before the append, in the middle of it, after the segment is synced and before the witness, after the witness and before the reply, at the segment's own write and sync, and at the sync of the directory the witness is renamed in. Each kill ends a start and then a poll that stages an expiry and a lease together; the store is opened again and asked what it holds. Each failure leaves a store that refuses every request until it is closed and opened again.",
+ "formats": [
+  "workflow"
+ ],
+ "requests": [
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_start_once",
+   "run": "r0",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "arm",
+   "point": "workflow.before_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k1",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k1",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k1",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k1",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "workflow.before_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.mid_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k2",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k2",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k2",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k2",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "workflow.mid_append",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_segment_sync_before_witness",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k3",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k3",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k3",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k3",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_segment_sync_before_witness",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_witness_before_reply",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k4",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k4",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k4",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k4",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_witness_before_reply",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.write",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k5",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k5",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k5",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k5",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "segment.write",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.sync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k6",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k6",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k6",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k6",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "segment.sync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "dirsync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k7",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0",
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "k7",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "k7",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "k7",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "advance",
+   "nanoseconds": 2000000
+  },
+  {
+   "op": "arm",
+   "point": "dirsync",
+   "kill": true,
+   "skip": 0
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1,
+   "dies": true
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_history",
+   "run": "r0",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.before_append",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f8",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f8",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f8",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f8",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f8",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f8",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.mid_append",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f9",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f9",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f9",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f9",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f9",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f9",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_segment_sync_before_witness",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f10",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f10",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f10",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f10",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f10",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f10",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "workflow.after_witness_before_reply",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f11",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f11",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f11",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f11",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f11",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f11",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.write",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f12",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f12",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f12",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f12",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f12",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f12",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "segment.sync",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f13",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f13",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f13",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f13",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f13",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f13",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "arm",
+   "point": "dirsync",
+   "kill": false,
+   "skip": 0
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f14",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "disarm"
+  },
+  {
+   "op": "wf_history",
+   "run": "f14",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f14",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_poll",
+   "queue": "q",
+   "lease_ms": 1
+  },
+  {
+   "op": "wf_register",
+   "name": "work",
+   "version": 1,
+   "steps": [
+    {
+     "kind": "activity",
+     "name": "send",
+     "attempts": 2
+    }
+   ]
+  },
+  {
+   "op": "wf_close"
+  },
+  {
+   "op": "wf_open"
+  },
+  {
+   "op": "wf_history",
+   "run": "f14",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_start_once",
+   "run": "f14",
+   "name": "work",
+   "version": 1,
+   "queue": "q",
+   "input": "0"
+  },
+  {
+   "op": "wf_history",
+   "run": "f14",
+   "after": 0,
+   "limit": 10
+  },
+  {
+   "op": "wf_close"
+  }
+ ]
+}

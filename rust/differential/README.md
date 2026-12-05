@@ -46,12 +46,12 @@ Linux, Python 3.10 or later, standard library only. The engines are driven throu
 - **A trace or format left out by `--format`** is reported as skipped and counted in the last line.
 
 `scripts/differential_selftest.py` runs the runner against stand-in drivers whose replies are known and checks the
-status it ends with, in 75 cases: six of a trace's `below` and of paths that leave the engine's directory; 13 kinds of reply pair that must or must not count as a difference; a driver that
+status it ends with, in 80 cases: six of a trace's `below` and of paths that leave the engine's directory; 13 kinds of reply pair that must or must not count as a difference; a driver that
 hangs, stops, stops reading, writes bytes that answer no request, exits with a nonzero status after its replies, or
 refuses `fix_inputs`; seven replies to a request that must be refused; seven ways a request to die at can go (both
 drivers die and go on, kill lines that differ, a driver that answers, one killed without a kill line or after other
 words, one that exits, a malformed mark); four trees with a retention's staging file and four with a backup's
-hidden directory, whose names end in a random number and which are compared by content; every malformed trace; paths that cannot be
+hidden directory, whose names end in a random number and which are compared by content; five of the workflow format's inputs; every malformed trace; paths that cannot be
 written; and what the runner says about a driver's standard error and a skipped trace. `make differential` runs it
 first.
 
@@ -59,10 +59,13 @@ first.
 
 `traces/*.json`, in one of two forms.
 
-**Requests:** `about`, `formats` (`legacy`, `segmented`), `requests` and at most `below`. A request is a driver request, with the same
-conveniences as the conformance case files: `open` gets a default directory, format, node and topics; `value` and
-`state` are written as text; `topic` defaults to `events`. `only` limits a request to one format; a format left with
-no request is refused.
+**Requests:** `about`, `formats` (`legacy`, `segmented`, `workflow`), `requests` and at most `below`. A request is a
+driver request, with the same conveniences as the conformance case files: `open` gets a default directory, format,
+node and topics, and `wf_open` a default directory; `value` and `state` are written as text; `input` and `failure` as
+text, or as `{"base64": ...}` for bytes that are not text; `input_size` stands for a JSON string of that many bytes;
+`topic` defaults to `events`. `only` limits a request to one format; a format left with no request is refused. A
+trace of the `workflow` format opens its store with `wf_open`, and names the token a poll returned in the requests
+that need it: with the inputs fixed, the tokens are the same in every engine and every run.
 
 A request marked `"dies": true` is one at which every engine must be killed by a point the trace armed just before.
 The driver must write its kill line as the last line of its standard error and end by SIGKILL without a reply. The
@@ -75,7 +78,7 @@ given twice, a name in another case, a value with no newline after it. `replies_
 the runner waits for while the driver's input is still open; a driver that waits for more input before it answers
 runs into the deadline.
 
-| Trace | Requests (legacy, segmented) | What it exercises |
+| Trace | Requests (legacy, segmented; or the one format) | What it exercises |
 | --- | ---: | --- |
 | `publish-read-commit` | 24, 25 | every record field, a repeated ID, a batch across topics, reads, commits with state, a reopen |
 | `retention` | 16, 16 | retention refused above a group's position, retention with two invalid floors, retention twice, an ID reused after retention, a reopen |
@@ -85,6 +88,9 @@ runs into the deadline.
 | `relative-destination` | 15, 11 | backup and migration to destinations that go up from the working directory, and what was written there opened again |
 | `retention-kills` | 87 (legacy) | retention of a legacy journal at each of its steps: a failure at the write, the sync and the rename, which changes nothing; a process killed at the write, the sync, the rename, the directory sync and the release of the old file; a journal that begins with seeds rewritten in turn; a failure after the rename, which stops the node until it is opened again |
 | `node-edges` | 105, 113 | configurations the node refuses, two nodes sharing partitions, limits, message IDs given again with the same and with other content, pages bounded by count and by bytes, commits that do and do not follow, a store opened with another layout and with a topic added, a wildcard topic |
+| `workflow` | 206 (workflow) | the workflow store one request at a time: definitions kept and refused; runs started once, again and in conflict; activities leased, finished, failed, retried after their backoff and timed out with and without a retry left; signals early, late, repeated and in turn; a failure that is not UTF-8; histories whole and in pages; every request with arguments that are refused; the store closed and opened again from its log; and stores of other kinds opened as a workflow store: a node's journal, an older segmented store that replays and is adopted, and ones whose records are no transitions, are of a format not known, or do not apply |
+| `workflow-kills` | 186 (workflow) | the store killed, and failed, at each point of a write: before the append, in the middle of it, after the segment is synced and before the witness, after the witness and before the reply, at the segment's own write and sync, and at the sync of the directory the witness is renamed in. Each kill ends a start and then a poll that stages an expiry and a lease together, and the store is opened again and asked what it holds; each failure leaves a store that refuses every request until it is closed and opened again |
+| `workflow-rollover` | 140 (workflow) | the same while a write starts a second segment: 34 large runs nearly fill the first; the next start is killed, and then failed, before the append, in the middle of it, after the segment's sync, at the new segment's write and sync, at the publication of `RANGE` and at the directory sync of the roll, the run absent and the successor gone each time; last it is killed after the witness, and the run is there, in the second segment |
 | `seam-requests` | 12 (one format) | the seam requests themselves, with nothing open: arming a point that exists and one that does not, a negative skip, what `disarm` replies. Each point is armed only after `disarm` reported the one before |
 | `seam-rearm` | 10 (one format) | arming while a point is armed: an unknown name first, then the refusal for another point and for the same one, arming again after `disarm`, and a name with a control character and quotes. It needs drivers that refuse a second `arm` |
 | `request-binding` | 22 streams | how a driver reads its input: bytes as numbers, folded names, `null` for a request and for elements, a key given twice (text, lists, bytes, maps, two cases), what ends the driver with status 1, and two requests answered with no newline while the input stays open |

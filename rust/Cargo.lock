@@ -8,6 +8,7 @@ version = "0.0.0"
 dependencies = [
  "dostoevsky-core",
  "dostoevsky-format",
+ "dostoevsky-workflow",
 ]
 
 [[package]]
@@ -44,6 +45,10 @@ dependencies = [
 [[package]]
 name = "dostoevsky-workflow"
 version = "0.0.0"
+dependencies = [
+ "dostoevsky-core",
+ "dostoevsky-format",
+]
 
 [[package]]
 name = "subtle"

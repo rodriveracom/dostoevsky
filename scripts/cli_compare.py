@@ -11,13 +11,16 @@ repeats), and the numbers that end the names of the files and directories a tool
 "journal.v1.damaged-N" and "journal.v1.pre-upgrade-N", a random number in ".NAME.backup-N"). Two entries of one
 directory that differ only in such a number stay two: they are told apart by what they hold.
 
-An argument is text or bytes. Some cases name directories and files whose names are not UTF-8; on a file system that
-cannot hold such names they are reported as skipped, and the summary counts them.
+An argument is text or bytes. Some cases name directories and files whose names are not UTF-8. A file system that
+refuses such a name with "illegal byte sequence" cannot hold them: those cases are then reported as skipped, each on
+a line of its own, and the last line says how many and why. Any other error in making such a name ends the run with
+status 2. --all-cases makes a skipped case a failure: the run then ends with status 1 unless every case was compared.
 
 The stores are written by the Go conformance driver with its clock fixed, and then damaged by this script.
 Exit status: 0 every case is the same in both engines, 1 a case differs, 2 the comparison could not be made.
 """
 import argparse
+import errno
 import importlib.util
 import json
 import os
@@ -127,7 +130,11 @@ def fixtures(driver, root):
         shutil.copyfile(os.path.join(there, b"config.json"), os.path.join(there, b"c\xff.json"))
         shutil.copyfile(os.path.join(there, b"config-other-node.json"), os.path.join(there, "c\ufffd.json".encode()))
         return True
-    except OSError:
+    except OSError as e:
+        # One error means "this file system holds no such name" (APFS gives it). Any other is a failure of the run.
+        if e.errno != errno.EILSEQ:
+            print("cli_compare.py: cannot make a name that is not UTF-8: %s" % e, file=sys.stderr)
+            sys.exit(2)
         return False
 
 
@@ -234,6 +241,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("go-repair", "rust-repair", "go-storage", "rust-storage", "go-driver"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--all-cases", action="store_true", help="end with status 1 if any case was skipped")
     parser.add_argument("--show", action="store_true", help="print what each case answered, not only whether the engines agree")
     args = parser.parse_args()
     differing, skipped, statuses = 0, 0, {}
@@ -265,8 +273,12 @@ def main():
                         print("        files: %s" % differing_files(a["files"], b["files"]))
     for (tool, status), count in sorted(statuses.items()):
         print("%s: %d cases ended with status %d in Go" % (tool, count, status))
-    print("%d cases, %d different, %d skipped" % (len(REPAIR) + len(STORAGE) - skipped, differing, skipped))
-    return 1 if differing else 0
+    compared = len(REPAIR) + len(STORAGE) - skipped
+    if skipped:
+        print("%d cases, %d different, %d skipped: NOT COVERED, the cases with names that are not UTF-8, which this file system refuses" % (compared, differing, skipped))
+    else:
+        print("%d cases, %d different, %d skipped" % (compared, differing, skipped))
+    return 1 if differing or (skipped and args.all_cases) else 0
 
 
 if __name__ == "__main__":

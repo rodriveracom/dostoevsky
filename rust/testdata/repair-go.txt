@@ -1,4 +1,4 @@
-# written by go1.24.7 with rust/testdata/internal_vectors_test.go.txt; do not edit
+# written by go1.27.0 with rust/testdata/internal_vectors_test.go.txt; do not edit
 I -- ok 0 0 0 none 0
 R -- false ok 0 0 0 none 0 -- --
 R -- true ok 0 0 0 none 0 -- --

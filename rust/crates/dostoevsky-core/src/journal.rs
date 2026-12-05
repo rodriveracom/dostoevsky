@@ -12,7 +12,7 @@ use dostoevsky_format::crc32c;
 use dostoevsky_format::recordscan::{RecordScanner, Scanned};
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Component, Path, PathBuf};
 
@@ -176,6 +176,25 @@ pub(crate) fn sync_path(dir: &Path) -> PathBuf {
     }
 }
 
+/// Go's `os.Remove`: removes a file, or a directory that is empty. The name is unlinked; if that fails it is
+/// removed as a directory; and if that fails too the error is the second one, unless the second only says the
+/// name is no directory. The error names the operation and the path, as Go's `*PathError` prints it.
+pub fn remove(path: &Path) -> std::io::Result<()> {
+    const ENOTDIR: i32 = 20;
+    let Err(unlinked) = std::fs::remove_file(path) else {
+        return Ok(());
+    };
+    let Err(removed) = std::fs::remove_dir(path) else {
+        return Ok(());
+    };
+    let e = if removed.raw_os_error() == Some(ENOTDIR) {
+        unlinked
+    } else {
+        removed
+    };
+    Err(crate::errors::named("remove", path, e))
+}
+
 /// Go's `filepath.Dir`: the cleaned path without its last name; `.` for a single name, the root for the root.
 pub(crate) fn dir_of(path: &Path) -> PathBuf {
     let path = clean(path);
@@ -254,7 +273,7 @@ pub fn mkdir_durable(dir: &Path) -> Result<()> {
         created += 1;
         p = parent;
     }
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&abs)?;
+    crate::goos::mkdir_all(&abs)?;
     let real = std::fs::canonicalize(&abs)?;
     let home = std::fs::metadata(&real)?.dev();
     let mut level = 0;
@@ -330,9 +349,8 @@ pub fn open_journal(dir: &Path) -> Result<Journal> {
     let file = open_private(&path)?;
     lock_exclusive(&file).map_err(JournalError::Locked)?;
     let written = sync_path(dir);
-    File::open(&written)
-        .map_err(|e| crate::errors::named("open", &written, e))?
-        .sync_all()?;
+    let opened = File::open(&written).map_err(|e| crate::errors::named("open", &written, e))?;
+    sync_file(&opened, &written)?;
     // An empty file has nothing to recover and can be written at once.
     let recovered = file.metadata()?.len() == 0;
     Ok(Journal {
@@ -562,9 +580,9 @@ impl Journal {
             self.file.write_all_at(frames, self.end as u64)?;
             seam::at("journal.sync").map_err(JournalError::Injected)?;
             if self.synced {
-                sync_journal_data(&self.file)?;
+                sync_journal_data(&self.file, &self.path)?;
             } else {
-                sync_file(&self.file)?;
+                sync_file(&self.file, &self.path)?;
                 self.synced = true;
             }
             Ok(())
@@ -685,9 +703,11 @@ impl Journal {
                 at: self.end,
                 bytes: size - self.end,
             };
-            self.file.set_len(self.end as u64)?;
+            self.file
+                .set_len(self.end as u64)
+                .map_err(|e| crate::errors::named("truncate", &self.path, e))?;
         }
-        sync_file(&self.file)?;
+        sync_file(&self.file, &self.path)?;
         self.synced = true;
         self.recovered = true;
         Ok(())

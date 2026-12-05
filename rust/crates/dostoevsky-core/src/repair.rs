@@ -163,7 +163,12 @@ pub fn repair_journal(dir: &Path, o: RepairOptions) -> (JournalReport, Result<()
         return (r, Err(Error::other(why)));
     }
     r.quarantine = Some(name.clone());
-    let cut = j.file().set_len(r.good_bytes as u64).and_then(|()| sync_file(j.file()));
+    let journal = join(dir, "journal.v1");
+    let cut = j
+        .file()
+        .set_len(r.good_bytes as u64)
+        .map_err(|e| crate::errors::named("truncate", &journal, e))
+        .and_then(|()| sync_file(j.file(), &journal));
     if let Err(e) = cut {
         // The copy is complete and synced; whether the cut is durable is not known.
         let why = format!(
@@ -191,7 +196,9 @@ pub(crate) fn copy_durably(dir: &Path, name: &Path, src: &File, mut at: i64, siz
         out.write_all(&buf[..n])?;
         at += n as i64;
     }
-    out.sync_all()?;
-    drop(out);
-    File::open(sync_path(dir))?.sync_all()
+    // Go closes the copy whatever the sync gave, and reports a close that fails.
+    crate::sync::closing(sync_file(&out, name), out, name, false)?;
+    let written = sync_path(dir);
+    let opened = File::open(&written).map_err(|e| crate::errors::named("open", &written, e))?;
+    sync_file(&opened, &written)
 }

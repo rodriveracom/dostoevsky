@@ -1,0 +1,9 @@
+commit: 88c0e43a1d7a9b36475c14cc785637f1aa8088fd
+tree: 1ed6dbf3691bf40d4da158adb56b604a26347cfc
+working tree: clean
+Cargo.lock: the committed one; every cargo command ran with --locked
+machine: Linux aarch64, 2 processors
+rust: rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30)
+go: go1.27.0 (go.mod pins go1.27.0)
+subtle: 2.6.1, the locked crate from the registry
+end of environment.txt

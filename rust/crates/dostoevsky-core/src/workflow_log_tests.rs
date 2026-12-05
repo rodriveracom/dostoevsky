@@ -55,13 +55,20 @@ fn own_scratch(stem: &str) -> PathBuf {
 fn lay(dir: &Path, tree: &Tree) {
     for (name, bytes) in tree {
         let path = dir.join(name);
+        // A name that ends with "/" is a directory with nothing in it.
+        if name.ends_with('/') {
+            std::fs::create_dir_all(path).unwrap();
+            continue;
+        }
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, bytes).unwrap();
     }
 }
 
 fn take(top: &Path, dir: &Path, into: &mut Tree) {
+    let mut empty = true;
     for entry in std::fs::read_dir(dir).unwrap() {
+        empty = false;
         let path = entry.unwrap().path();
         if path.is_dir() {
             take(top, &path, into);
@@ -69,6 +76,10 @@ fn take(top: &Path, dir: &Path, into: &mut Tree) {
             let name = path.strip_prefix(top).unwrap().to_str().unwrap().to_string();
             into.insert(name, std::fs::read(&path).unwrap());
         }
+    }
+    if empty && dir != top {
+        let name = dir.strip_prefix(top).unwrap().to_str().unwrap();
+        into.insert(format!("{name}/"), Vec::new());
     }
 }
 
@@ -165,10 +176,11 @@ fn run(dir: &Path, above: i64, steps: &str) -> Vec<String> {
                     }
                 }
             }
-            "pub" | "pub0" | "pubmany" | "cpub" => {
+            "pub" | "pub0" | "pubmany" | "pubmost" | "cpub" => {
                 let items: Vec<Publication> = match verb {
                     "pub0" => Vec::new(),
                     "pubmany" => (0..1025).map(|_| message(b"v", b"")).collect(),
+                    "pubmost" => (0..1024).map(|_| message(b"v", b"")).collect(),
                     "cpub" => vec![message(b"v", b"")],
                     _ => arg
                         .split('+')

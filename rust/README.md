@@ -4,10 +4,11 @@ Dostoevsky is being rebuilt in Rust, in two phases. Phase 1, here, is a faithful
 repository root: module by module, the same bytes on disk and on the wire, the same error codes. The Go engine keeps
 shipping until the Rust engine passes every gate.
 
-**State: rows 0 to 9 of 14.** A store of either format opens, publishes, reads, commits, retains, is backed up,
+**State: rows 0 to 10 of 14.** A store of either format opens, publishes, reads, commits, retains, is backed up,
 migrated, verified, inspected, repaired and upgraded, and both engines open what the other wrote. `dost-repair` and
-`dost-storage` are built and behave as Go's do. The workflow log, the store under the workflow layer, is ported. The
-workflow layer itself (row 10), the server, the wire peers and the bindings are not ported yet.
+`dost-storage` are built and behave as Go's do. The workflow store runs on its log: definitions, runs, leases,
+signals and histories, with every conformance case passing in both directions. The server, the wire peers and the
+bindings are not ported yet.
 
 | Read | For |
 | --- | --- |

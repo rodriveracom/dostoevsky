@@ -97,18 +97,25 @@ pub(crate) fn write_segment_range(log: &SegLog, first: u64) -> Result<()> {
 
 /// Writes `RANGE` in the segment directory `dir` for the segments `first` to `last`.
 pub(crate) fn write_range(dir: &Path, first: u64, last: u64) -> Result<()> {
+    // Each step's error names the step and the path, as the errors of Go's `os` package do.
     let tmp = join(dir, "RANGE.tmp");
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(&range_bytes(first, last))?;
-    file.sync_all()?;
-    drop(file);
+        .open(&tmp)
+        .map_err(|e| named("open", &tmp, e))?;
+    // Go closes the staging file whatever the write and the sync gave, and a close that fails stops the
+    // publication like either of them.
+    let written = file
+        .write_all(&range_bytes(first, last))
+        .map_err(|e| named("write", &tmp, e))
+        .and_then(|()| crate::sync::sync_file(&file, &tmp));
+    crate::sync::closing(written, file, &tmp, false)?;
     seam::at("range.publish").map_err(SegError::Injected)?;
-    std::fs::rename(&tmp, join(dir, "RANGE"))?;
+    let to = join(dir, "RANGE");
+    std::fs::rename(&tmp, &to).map_err(|e| crate::errors::renamed(&tmp, &to, e))?;
     sync(dir)
 }
 
@@ -133,14 +140,16 @@ pub fn partial_marker(dir: &Path, b: &[u8]) -> bool {
 /// `path` inside `dir`, syncing at each step so that a crash in the middle leaves a state this can undo again.
 /// Go's `clearAbandonedInit`.
 pub(crate) fn clear_abandoned_init(marker: &File, dir: &Path, path: &Path) -> Result<()> {
-    marker.set_len(0)?;
-    marker.sync_all()?;
-    match std::fs::remove_file(join(path, "RANGE")) {
+    // The marker is the journal file, opened by its joined path.
+    let journal = join(dir, "journal.v1");
+    marker.set_len(0).map_err(|e| named("truncate", &journal, e))?;
+    crate::sync::sync_file(marker, &journal)?;
+    match crate::journal::remove(&join(path, "RANGE")) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
     sync(path)?;
-    match std::fs::remove_dir_all(path) {
+    match crate::goos::remove_all(path) {
         // Go's RemoveAll does not mind a directory that is already gone.
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
@@ -154,16 +163,14 @@ pub(crate) fn clear_abandoned_init(marker: &File, dir: &Path, path: &Path) -> Re
 /// Go's `abandonedFirstInit`.
 pub fn abandoned_first_init(path: &Path) -> Result<bool> {
     let (mut first, mut ranged) = (false, false);
-    for entry in std::fs::read_dir(path)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        match name.to_str() {
+    for entry in crate::goos::read_dir(path).map_err(io::Error::from)? {
+        match entry.name.to_str() {
             Some(name) if name == seg_name(1) => first = true,
             Some("RANGE") => ranged = true,
             Some(name) if name == seg_tmp_name(1) || name == "RANGE.tmp" => {}
             _ => return Ok(false),
         }
-        if !entry.file_type()?.is_file() {
+        if !entry.is_regular(path)? {
             return Ok(false);
         }
     }
@@ -250,7 +257,7 @@ pub(crate) fn retire_segment(log: &mut SegLog, id: u64) -> Result<Option<i64>> {
     if let Err(e) = write_segment_range(log, id + 1) {
         return Err(log.fail(e));
     }
-    std::fs::remove_file(&path)?;
+    crate::journal::remove(&path)?;
     // Persist each prefix deletion before deleting its successor.
     if let Err(e) = sync(&log.dir) {
         return Err(log.fail(e));
@@ -361,8 +368,11 @@ impl Inner {
             log.start(&cp).map_err(from_seg)?;
             write_segment_range(&log, 1).map_err(from_seg)?;
             sync(&sync_path(dir)).map_err(from_seg)?;
-            j.file().write_all_at(SEGMENT_MARKER.as_bytes(), 0).map_err(from_io)?;
-            j.file().sync_all().map_err(from_io)?;
+            let journal = join(dir, "journal.v1");
+            j.file()
+                .write_all_at(SEGMENT_MARKER.as_bytes(), 0)
+                .map_err(|e| from_io(named("write", &journal, e)))?;
+            crate::sync::sync_file(j.file(), &journal).map_err(from_io)?;
         }
         let active = log.active.as_ref().expect("a store that opened has an active segment");
         log.bytes = active.end;

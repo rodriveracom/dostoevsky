@@ -1,4 +1,4 @@
-$ python3 scripts/cli_compare.py --go-driver <run>/drivers/dost-conform-go --go-repair <run>/drivers/dost-repair-go --rust-repair <run>/drivers/dost-repair-rust --go-storage <run>/drivers/dost-storage-go --rust-storage <run>/drivers/dost-storage-rust
+$ python3 scripts/cli_compare.py --all-cases --go-driver <run>/drivers/dost-conform-go --go-repair <run>/drivers/dost-repair-go --rust-repair <run>/drivers/dost-repair-rust --go-storage <run>/drivers/dost-storage-go --rust-storage <run>/drivers/dost-storage-rust
 same    dost-repair   (status 2)
 same    dost-repair -h  (status 2)
 same    dost-repair -help  (status 2)
@@ -109,9 +109,9 @@ same    dost-repair -data legacy b'\xff'  (status 2)
 same    dost-repair -data link/../store  (status 1)
 same    dost-repair -data link/../store -repair -discard-later-frames  (status 0)
 same    dost-repair -data link/../store -upgrade  (status 2)
-same    dost-repair -data link/../other/store  (status 2)
-same    dost-repair -data link/../other/store -repair -discard-later-frames  (status 2)
-same    dost-repair -data link/../other/store -upgrade  (status 2)
+same    dost-repair -data link/../other/store  (status 0)
+same    dost-repair -data link/../other/store -repair -discard-later-frames  (status 0)
+same    dost-repair -data link/../other/store -upgrade  (status 0)
 same    dost-repair -data b'x\xff'  (status 0)
 same    dost-repair -data b'x\xff' -repair -discard-later-frames  (status 0)
 same    dost-repair -data b'x\xff' -upgrade  (status 0)
@@ -258,9 +258,9 @@ same    dost-storage -data link/../store -config config.json -mode backup -dest 
 same    dost-storage -data link/../store -config config.json -mode migrate -dest b'out\xff'  (status 1)
 same    dost-storage -data link/../store -config config.json -mode backup -dest b'../beside\xff'  (status 1)
 same    dost-storage -data link/../other/store -config config.json  (status 1)
-same    dost-storage -data link/../other/store -config config.json -mode backup -dest link/../out  (status 1)
-same    dost-storage -data link/../other/store -config config.json -mode migrate -dest b'out\xff'  (status 1)
-same    dost-storage -data link/../other/store -config config.json -mode backup -dest b'../beside\xff'  (status 1)
+same    dost-storage -data link/../other/store -config config.json -mode backup -dest link/../out  (status 0)
+same    dost-storage -data link/../other/store -config config.json -mode migrate -dest b'out\xff'  (status 0)
+same    dost-storage -data link/../other/store -config config.json -mode backup -dest b'../beside\xff'  (status 0)
 same    dost-storage -data b'x\xff' -config config.json  (status 1)
 same    dost-storage -data b'x\xff' -config config.json -mode backup -dest link/../out  (status 0)
 same    dost-storage -data b'x\xff' -config config.json -mode migrate -dest b'out\xff'  (status 0)
@@ -274,11 +274,11 @@ same    dost-storage -data legacy -config c�.json  (status 1)
 same    dost-storage -data b'x\xff' -config b'c\xff.json' -mode backup -dest b'x\xff/../y\xff'  (status 0)
 same    dost-storage -data legacy -config b'nowhere\xff.json'  (status 1)
 same    dost-storage b'-data=x\xff' b'--config=c\xff.json'  (status 1)
-dost-repair: 45 cases ended with status 0 in Go
+dost-repair: 48 cases ended with status 0 in Go
 dost-repair: 18 cases ended with status 1 in Go
-dost-repair: 60 cases ended with status 2 in Go
-dost-storage: 20 cases ended with status 0 in Go
-dost-storage: 127 cases ended with status 1 in Go
+dost-repair: 57 cases ended with status 2 in Go
+dost-storage: 23 cases ended with status 0 in Go
+dost-storage: 124 cases ended with status 1 in Go
 dost-storage: 5 cases ended with status 2 in Go
 275 cases, 0 different, 0 skipped
 exit status 0

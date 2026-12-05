@@ -7,8 +7,7 @@
 //! refuses a name that is not one of the engine's points, and refuses to arm again before `disarm` has reported the
 //! point armed before.
 //!
-//! The node's requests reach `dostoevsky_core`. The `wf_` requests, whose modules are not ported yet, answer with
-//! the error `other` and name the row that brings them.
+//! The node's requests reach `dostoevsky_core`, and the `wf_` requests `dostoevsky_workflow`.
 
 use dostoevsky_core::batch::Limits;
 use dostoevsky_core::errors::Error;
@@ -22,6 +21,7 @@ use dostoevsky_format::gobind::{
 };
 use dostoevsky_format::gojson::{self, ParseError, Value};
 use dostoevsky_format::goquote;
+use dostoevsky_workflow::store::{Event, Step, Store};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -254,11 +254,11 @@ pub fn reply(result: Option<Value>, error: Option<&Error>) -> Vec<u8> {
     gojson::encode_line(&Value::Object(members))
 }
 
-/// The driver's state: at most one open node or one open workflow store. The store arrives with row 10.
+/// The driver's state: at most one open node or one open workflow store.
 #[derive(Default)]
 pub struct Driver {
     node: Option<Arc<Node>>,
-    store: Option<std::convert::Infallible>,
+    store: Option<Store>,
 }
 
 /// One stored record, as the Go driver's `record` struct writes it. The time is nanoseconds since the Unix epoch,
@@ -329,7 +329,7 @@ impl Driver {
                     Ok(()),
                 );
             }
-            op if op.starts_with("wf_") => return (None, self.workflow(q)),
+            op if op.starts_with("wf_") => return done(self.workflow(q), |result| result),
             "open" => {
                 if self.node.is_some() || self.store.is_some() {
                     return (None, Err(Error::other("dost-conform: a node or store is already open")));
@@ -455,28 +455,111 @@ impl Driver {
 
     /// What the driver does at the end of its input: closes what is open.
     fn finish(&mut self) -> Result<(), String> {
-        match self.node.take() {
-            Some(n) => n.close().map_err(|e| e.to_string()),
+        if let Some(n) = self.node.take() {
+            return n.close().map_err(|e| e.to_string());
+        }
+        match self.store.take() {
+            Some(w) => w.close().map_err(|e| e.to_string()),
             None => Ok(()),
         }
     }
 }
 
+/// One history event, as the Go driver's `wfEvent` struct writes it. The time is milliseconds since the Unix
+/// epoch, as a string so that no reader rounds it. The data is bytes: it need not be UTF-8.
+fn event(e: &Event) -> Value {
+    Value::Object(vec![
+        ("sequence".into(), Value::int(e.sequence)),
+        ("time".into(), Value::text(e.time_millis.to_string())),
+        ("kind".into(), Value::text(e.kind.as_str())),
+        ("step".into(), Value::int(e.step)),
+        ("data".into(), Value::bytes(Some(&e.data))),
+    ])
+}
+
 impl Driver {
     /// One `wf_` request. Mirrors `cmd/dost-conform/workflow.go`.
-    fn workflow(&mut self, q: &Request) -> Result<(), Error> {
+    fn workflow(&mut self, q: &Request) -> Result<Option<Value>, Error> {
         if q.op == "wf_open" {
             if self.store.is_some() || self.node.is_some() {
                 return Err(Error::other("dost-conform: a node or store is already open"));
             }
-            return Err(Error::not_ported("workflow.Open", 10));
+            self.store = Some(Store::open(Path::new(&q.dir))?);
+            return Ok(None);
         }
-        if self.store.is_none() {
+        let Some(w) = &self.store else {
             return Err(Error::other("dost-conform: no workflow store is open"));
-        }
+        };
         match q.op.as_str() {
-            "wf_close" | "wf_register" | "wf_start_once" | "wf_poll" | "wf_finish" | "wf_signal" | "wf_history" => {
-                Err(Error::not_ported(&q.op, 10))
+            "wf_close" => {
+                let w = self.store.take().expect("checked above");
+                w.close()?;
+                Ok(None)
+            }
+            "wf_register" => {
+                let steps: Vec<Step> = q
+                    .steps
+                    .get()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|v| Step {
+                        kind: v.kind.clone(),
+                        name: v.name.clone(),
+                        attempts: v.attempts,
+                        backoff_millis: v.backoff_ms,
+                    })
+                    .collect();
+                w.register(&q.name, q.version, &steps)?;
+                Ok(None)
+            }
+            "wf_start_once" => {
+                let attrs = q.attrs.as_deref().unwrap_or_default();
+                let input = q.input.get().unwrap_or_default();
+                let created = w.start_once(&q.run, &q.name, q.version, &q.queue, input, attrs)?;
+                Ok(Some(Value::map(vec![("created".into(), Value::Bool(created))])))
+            }
+            "wf_poll" => {
+                // Go multiplies the milliseconds into a `time.Duration`, which holds nanoseconds, and refuses
+                // what would not fit.
+                let most = i64::MAX / 1_000_000;
+                if q.lease_ms > most || q.lease_ms < -most {
+                    return Err(engine::invalid());
+                }
+                let task = match w.poll(&q.queue, q.lease_ms)? {
+                    None => Value::Null,
+                    Some(task) => Value::map(vec![
+                        ("run".into(), Value::text(task.run)),
+                        ("activity".into(), Value::text(task.activity)),
+                        ("token".into(), Value::text(task.token)),
+                        ("step".into(), Value::int(task.step)),
+                        ("attempt".into(), Value::int(task.attempt)),
+                        ("input".into(), Value::bytes(Some(&task.input))),
+                    ]),
+                };
+                Ok(Some(Value::map(vec![("task".into(), task)])))
+            }
+            "wf_finish" => {
+                w.finish(&q.run, &q.token, q.value.get(), q.failure.get().unwrap_or_default())?;
+                Ok(None)
+            }
+            "wf_signal" => {
+                w.signal(&q.run, q.step, &q.name, q.value.get().unwrap_or_default())?;
+                Ok(None)
+            }
+            "wf_history" => {
+                let events = w.history(&q.run, q.after, q.limit)?;
+                // Kinds and data are listed apart because events carry times, which differ between runs.
+                Ok(Some(Value::map(vec![
+                    (
+                        "kinds".into(),
+                        Value::Array(events.iter().map(|e| Value::text(e.kind.as_str())).collect()),
+                    ),
+                    (
+                        "data".into(),
+                        Value::Array(events.iter().map(|e| Value::bytes(Some(&e.data))).collect()),
+                    ),
+                    ("events".into(), Value::Array(events.iter().map(event).collect())),
+                ])))
             }
             _ => Err(Error::other(format!(
                 "dost-conform: unknown op {}",
@@ -828,7 +911,7 @@ mod tests {
         );
         assert_eq!(served("").1, Ok(()));
         let (out, status) = served(concat!(
-            "{\"op\":\"wf_poll\",\"queue\":\"q\"}\n{\"op\":\"wf_open\",\"dir\":\"w\"}\n",
+            "{\"op\":\"wf_poll\",\"queue\":\"q\"}\n{\"op\":\"wf_nonsense\"}\n",
             "{\"op\":\"fix_inputs\",\"start\":1,\"step\":2,\"seed\":3}\n{\"op\":\"advance\",\"nanoseconds\":5}\n",
             "{\"op\":\"arm\",\"point\":\"segment.write\",\"kill\":true,\"skip\":-1}\n{\"op\":\"disarm\"}\n",
             "{\"op\":\"arm\",\"point\":\"p\",\"kill\":false,\"skip\":1}\n"
@@ -840,8 +923,8 @@ mod tests {
             r#"{"ok":false,"error":"other","message":"dost-conform: no workflow store is open"}"#
         );
         assert_eq!(
-            lines[1],
-            r#"{"ok":false,"error":"other","message":"dostoevsky: workflow.Open is not ported yet (row 10)"}"#
+            lines[1], lines[0],
+            "an unknown workflow request is refused for the missing store first, as in Go"
         );
         assert_eq!(&lines[2..5], [r#"{"ok":true}"#, r#"{"ok":true}"#, r#"{"ok":true}"#]);
         assert_eq!(

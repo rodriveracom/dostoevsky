@@ -1,4 +1,4 @@
-# written by go1.24.7 with rust/testdata/internal_vectors_test.go.txt; do not edit
+# written by go1.27.0 with rust/testdata/internal_vectors_test.go.txt; do not edit
 NEW
 b E -fffe- 0 -> ok -- 0 true
 b Q -> -303d7bfffe20307d5b302c30292067726f7570733d303b20- false

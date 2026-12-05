@@ -1,10 +1,10 @@
 $ go_go
-run 1: exit status 0: 39 comparisons: 0 different, 0 broken
-run 2: exit status 0: 39 comparisons: 0 different, 0 broken
-run 3: exit status 0: 39 comparisons: 0 different, 0 broken
-run 4: exit status 0: 39 comparisons: 0 different, 0 broken
-run 5: exit status 0: 39 comparisons: 0 different, 0 broken
-run 6: exit status 0: 39 comparisons: 0 different, 0 broken
+run 1: exit status 0: 42 comparisons: 0 different, 0 broken
+run 2: exit status 0: 42 comparisons: 0 different, 0 broken
+run 3: exit status 0: 42 comparisons: 0 different, 0 broken
+run 4: exit status 0: 42 comparisons: 0 different, 0 broken
+run 5: exit status 0: 42 comparisons: 0 different, 0 broken
+run 6: exit status 0: 42 comparisons: 0 different, 0 broken
 
 the last run in full:
 same    backup-and-migrate [legacy]: again against go: 16 replies (16 identical as bytes), 13 files, 1918 bytes
@@ -46,6 +46,9 @@ same    seam-rearm [legacy]: again against go: 10 replies (10 identical as bytes
 same    seam-requests [legacy]: again against go: 12 replies (12 identical as bytes), 0 files, 0 bytes
 same    store-kills [legacy]: again against go: 28 replies (28 identical as bytes), 2 files, 1299 bytes
 same    store-kills [segmented]: again against go: 42 replies (42 identical as bytes), 10 files, 1637 bytes
-39 comparisons: 0 different, 0 broken
+same    workflow [workflow]: again against go: 206 replies (206 identical as bytes), 29 files, 92377 bytes
+same    workflow-kills [workflow]: again against go: 186 replies (186 identical as bytes), 5 files, 11050 bytes
+same    workflow-rollover [workflow]: again against go: 140 replies (140 identical as bytes), 7 files, 9080485 bytes
+42 comparisons: 0 different, 0 broken
 exit status 0
 end of differential-go-go.txt

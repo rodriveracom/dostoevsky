@@ -2490,7 +2490,8 @@ func jsonErrorRows(t *testing.T) {
 //	W seed tree steps outcomes tree              a directory, what is done to a log on it, what each step gave,
 //	                                             and the directory afterwards
 //
-// A tree is "." for an empty directory, or its files as path:hex joined by ";", in the order of their paths. The
+// A tree is "." for an empty directory, or its files as path:hex joined by ";", in the order of their paths. A
+// path that ends with "/" is a directory with nothing in it. The
 // clock is fixed at 1700000000 seconds, stepping a microsecond, and the randomness by the seed. The steps:
 //
 //	open           open the log                          ok, or e and the error's text in hex
@@ -2498,6 +2499,7 @@ func jsonErrorRows(t *testing.T) {
 //	openread       open it with a replay that reads      ok and the number of records the replay read
 //	pub=v.i+v.i    publish a batch: values and IDs, hex  ok and the offsets, joined by "."
 //	pub0, pubmany  publish no item; 1025 items
+//	pubmost        publish 1024 items, the most a batch may hold
 //	cpub, cread    publish, read with a context that was cancelled
 //	read=o.r.b     read from offset o, limits r and b    r, the values in hex joined by ".", "/" and the next offset
 //	readwait       ask a read to wait
@@ -2588,6 +2590,12 @@ func workflowLogRows(t *testing.T) {
 	lay := func(dir string, tr tree) {
 		for name, b := range tr {
 			path := filepath.Join(dir, name)
+			if strings.HasSuffix(name, "/") {
+				if err := os.MkdirAll(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -2599,14 +2607,21 @@ func workflowLogRows(t *testing.T) {
 	take := func(dir string) tree {
 		tr := tree{}
 		err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(dir, path)
+			if d.IsDir() {
+				inside, err := os.ReadDir(path)
+				if err == nil && len(inside) == 0 && path != dir {
+					tr[rel+"/"] = nil
+				}
 				return err
 			}
 			b, err := os.ReadFile(path)
 			if err != nil {
 				return err
 			}
-			rel, _ := filepath.Rel(dir, path)
 			tr[rel] = b
 			return nil
 		})
@@ -2678,12 +2693,15 @@ func workflowLogRows(t *testing.T) {
 				if err == nil {
 					got += fmt.Sprint(count)
 				}
-			case "pub", "pub0", "pubmany", "cpub":
+			case "pub", "pub0", "pubmany", "pubmost", "cpub":
 				var items []Publication
 				ctx := context.Background()
 				switch verb {
-				case "pubmany":
+				case "pubmany", "pubmost":
 					items = make([]Publication, 1025)
+					if verb == "pubmost" {
+						items = items[:1024]
+					}
 					for i := range items {
 						items[i] = Publication{Topic: "transitions", Message: Message{Value: []byte("v")}}
 					}
@@ -2791,6 +2809,18 @@ func workflowLogRows(t *testing.T) {
 	run(3, nil, "open,pub0,pubmany,readwait,read=0.0.5,read=0.5.0,read=-1.5.5,read=9.5.5,cpub,cread,read,close,pub="+hx("late")+",read,close")
 	ids := run(1, nil, "open,pub="+hx("a")+"."+hx("id-1")+"+"+hx("b")+"."+hx("id-1")+"+"+hx("c")+"."+hx("id-2")+",pub="+hx("d")+"."+hx("id-2")+"+"+hx("e")+",read,read=1.1.1000,read=0.100.1,close")
 	run(1, ids, "open,pub="+hx("f")+"."+hx("id-1")+",read,close")
+	// The most a batch may hold, and one more.
+	most := run(1, nil, "open,pubmost,read=1020.100.1048576,pubmany,pub="+hx("after")+",read=1020.100.1048576,close")
+	run(1, most, "open,read=1020.100.1048576,pubmost,read=2040.100.1048576,close")
+	run(1, one, "open,pubmost,read,close")
+	// A replay on a store that already has its witness: it runs there too, and one that refuses leaves the store closed
+	// and as it was.
+	for _, base := range []tree{one, rolled, empty, most} {
+		run(1, base, "openread,read,pub="+hx("after a replay")+",read,close")
+		run(1, base, "openfail,read,close")
+		left := run(1, base, "openfail,open,read,close")
+		run(1, left, "openread,close")
+	}
 	big := run(1, nil, "open,pub="+hex.EncodeToString(bytes.Repeat([]byte("0123456789abcdef"), 5000))+",close")
 	run(1, big, "open,pub="+hx("after a large record")+",close")
 
@@ -2947,6 +2977,22 @@ func workflowLogRows(t *testing.T) {
 		change(func(tr tree) { follow(tr, last+2) })
 		change(func(tr tree) { tr["segments/RANGE"] = rangeBytes(1, last+1); follow(tr, last+1); follow(tr, last+2) })
 		change(func(tr tree) { tr["segments/seg-zz.log"] = []byte("not a segment") })
+		// A stray successor whose names are directories: Go's os.Remove removes an empty one, and says why it cannot
+		// remove one that holds something.
+		for _, name := range []string{seg(last + 1), "segments/" + idxName(last+1), "segments/" + filterName(last+1)} {
+			change(func(tr tree) { tr[name+"/"] = nil })
+			change(func(tr tree) { tr[name+"/kept"] = []byte("x") })
+			change(func(tr tree) { tr["segments/RANGE"] = rangeBytes(1, last+1); tr[name+"/"] = nil })
+		}
+		change(func(tr tree) {
+			tr[seg(last+1)+"/"], tr["segments/"+idxName(last+1)+"/"], tr["segments/"+filterName(last+1)+"/"] = nil, nil, nil
+		})
+		change(func(tr tree) { tr[seg(last+2)+"/"] = nil })
+		// RANGE names a successor, so opening writes it again; its staging name cannot be opened, or is in the way.
+		change(func(tr tree) { tr["segments/RANGE"] = rangeBytes(1, last+1); follow(tr, last+1); tr["segments/RANGE.tmp/"] = nil })
+		change(func(tr tree) { tr["segments/RANGE"] = rangeBytes(1, last+1); follow(tr, last+1); tr["segments/RANGE.tmp/kept"] = []byte("x") })
+		change(func(tr tree) { tr["segments/RANGE"] = rangeBytes(1, last+1); tr["segments/RANGE.tmp/"] = nil })
+		change(func(tr tree) { tr["segments/RANGE.tmp/"] = nil })
 
 		for id := uint64(1); id <= last; id++ {
 			size := len(base[seg(id)])

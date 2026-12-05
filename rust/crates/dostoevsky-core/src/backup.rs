@@ -77,7 +77,7 @@ impl Stage {
 impl Drop for Stage {
     fn drop(&mut self) {
         if !self.renamed {
-            let _ = std::fs::remove_dir_all(&self.path);
+            let _ = crate::goos::remove_all(&self.path);
         }
     }
 }
@@ -116,7 +116,7 @@ pub(crate) fn publish_snapshot(dir: &Path, write: impl FnOnce(&Path) -> Result<(
         ));
     }
     point("backup.rename")?;
-    std::fs::rename(&stage.path, &dir).map_err(from_io)?;
+    std::fs::rename(&stage.path, &dir).map_err(|e| from_io(crate::errors::renamed(&stage.path, &dir, e)))?;
     stage.renamed = true;
     point("backup.syncparent")
         .and_then(|()| sync(&parent))
@@ -163,12 +163,13 @@ impl Node {
 impl Inner {
     /// Go's `writeBackup`.
     fn write_backup(&self, ctx: &Context, stage: &Path) -> Result<()> {
+        let journal = join(stage, "journal.v1");
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(join(stage, "journal.v1"))
-            .map_err(from_io)?;
+            .open(&journal)
+            .map_err(|e| from_io(crate::errors::named("open", &journal, e)))?;
         if let Some(log) = self.seg() {
             self.export_segments(&log, ctx, &file)?;
         } else {
@@ -187,7 +188,8 @@ impl Inner {
                 offset += size as i64;
             }
         }
-        file.sync_all().map_err(from_io)
+        // Go closes the journal whatever the sync gave, and reports a close that fails.
+        crate::sync::closing(crate::sync::sync_file(&file, &journal), file, &journal, false).map_err(from_io)
     }
 
     /// Writes a segmented store as a legacy journal, so that the backup can be restored by either generation of
@@ -299,7 +301,9 @@ impl Inner {
             if let Some(e) = refused {
                 return Err(e);
             }
-            scanned.map_err(from_seg)?;
+            // Go closes each segment it has scanned and refuses the backup when that close fails.
+            let (segment, _) = scanned.map_err(from_seg)?;
+            segment.close_checked().map_err(from_io)?;
         }
         for (pid, ps) in state.parts() {
             if next.get(&pid).copied().unwrap_or(0) != ps.next {

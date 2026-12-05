@@ -1,7 +1,0 @@
-$ backend
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
-     Running tests/go_vectors.rs (../.dev/rust-target/debug/deps/go_vectors-640149c3b5ae9c05)
-crc32c backend: sse4.2
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
-exit status 0
-end of crc32c-backend.txt

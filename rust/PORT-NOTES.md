@@ -18,13 +18,13 @@ Go behavior the port keeps on purpose, each it changes, and what is not yet know
 | 7 | Retention of a legacy journal | Done |
 | 8 | Backup, verification, migration, inspection, repair, upgrade, and the two command-line tools `dost-repair` and `dost-storage` | Done |
 | 9 | The workflow log | Done |
-| 10 to 14 | The workflow layer and everything after it | Not started |
+| 10 | The workflow store | Done |
+| 11 to 14 | The server and everything after it | Not started |
 
-Every request of the driver works in both formats except the `wf_` requests, which answer with the error `other` and
-name the row that brings them. Of the 176 conformance pairings 128 pass; each of the other 48 stops at `wf_open`
-(`rust/receipts/row-9/conformance.txt`). The differential agrees with Go at every comparison, and every reply in it
-is the same bytes in both engines. The two tools agree with Go's on each of 224 command lines
-(`rust/receipts/row-9/tools-compare.txt`).
+Every request of the driver works, the `wf_` requests among them. All 176 conformance pairings pass
+(`rust/receipts/row-10/conformance.txt`). The differential agrees with Go at every comparison, 42 of them, and every
+reply in it is the same bytes in both engines. The two tools agree with Go's on each of 275 command lines
+(`rust/receipts/row-10/tools-compare.txt`).
 
 ## Map from Go to Rust
 
@@ -33,7 +33,7 @@ says so in its first line and names its row.
 
 | Row | Go | Crate | Module | State |
 | ---: | --- | --- | --- | --- |
-| 0, 6, 8 | `cmd/dost-conform/main.go`, `workflow.go` | `dostoevsky-cli` | `conform`, binary `dost-conform` | ported; the `wf_` requests answer "not ported" |
+| 0, 6, 8, 10 | `cmd/dost-conform/main.go`, `workflow.go` | `dostoevsky-cli` | `conform`, binary `dost-conform` | ported |
 | 0 | `internal/seam/seam.go` | `dostoevsky-core` | `seam` | ported |
 | 0 | `internal/seam/points.go` | `dostoevsky-core` | `seam` (`POINTS`, `arm`, `disarm`, `due`, `fire`, `at`) | ported; the points of rows 9 and 10 are not reached yet |
 | 0 | the sentinel errors in `node.go` and its neighbours | `dostoevsky-core` | `errors` | ported |
@@ -58,6 +58,7 @@ says so in its first line and names its row.
 | 4 | `entry` and the types it points to (`journal.go`, `node.go`, `retention.go`) | `dostoevsky-core` | `entry` | ported |
 | 4 | `logstate.go`; `startNextOf` of `segindex.go` | `dostoevsky-core` | `logstate` | ported |
 | 4 | `sync_linux.go`, `sync_other.go`; `syncDir` of `backup.go` | `dostoevsky-core` | `sync` | ported |
+| 4, 5 | `os.MkdirAll`, `os.ReadDir` and `os.RemoveAll` as the engine uses them | `dostoevsky-core` | `goos` | ported (note 111) |
 | 5 | `seglayer.go` | `dostoevsky-core` | `seglayer` | ported |
 | 5 | `segmented_node.go` (the `RANGE` file, the abandoned first initialisation) | `dostoevsky-core` | `segmented_node` | ported |
 | 6 | `segmented_node.go` (the methods of the node) | `dostoevsky-core` | `segmented_node` | ported |
@@ -74,7 +75,7 @@ says so in its first line and names its row.
 | 8 | `repair.go` | `dostoevsky-core` | `repair` | ported |
 | 8 | `upgrade.go` | `dostoevsky-core` | `upgrade` | ported |
 | 9 | `workflow_log.go` | `dostoevsky-core` | `workflow_log` | ported |
-| 10 | `workflow/store.go` | `dostoevsky-workflow` | `store` | stub |
+| 10 | `workflow/store.go` | `dostoevsky-workflow` | `store` | ported |
 | 11 | `wireserver/conn.go` | `dostoevsky-server` | `conn` | stub |
 | 11 | `wireserver/pool.go` | `dostoevsky-server` | `pool` | stub |
 | 11 | `wireserver/sequencer.go` | `dostoevsky-server` | `sequencer` | stub |
@@ -482,8 +483,9 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     segment log is printed with the first. The second is used where a comparison with Go reaches: the journal
     file's open, the directory's own open for its sync, the journal an inspection looks for, the staging directory of a backup or a migration (whose
     missing parent is reported as `os.MkdirTemp` reports it), `RANGE` and the segments it names, the files of the
-    workflow log, and the configuration file of `dost-storage`. Elsewhere an error of the system has Go's reason
-    and no path. No reply of any differential trace differs between the engines as bytes: `backup-kills`, which
+    workflow log, each step of writing `RANGE` (its rename with both paths, as Go's `*LinkError`), every removal, and
+    the configuration file of `dost-storage`, and every sync, truncation and rename (note 104). Elsewhere an
+    error of the system has Go's reason and no path. No reply of any differential trace differs between the engines as bytes: `backup-kills`, which
     had five such replies in each format, has none.
 89. **Inspection, repair and upgrade are compared with Go on 461 journal files** (`repair-go.txt`, 1,844 rows): the
     report, the refusals, the journal afterwards and the file left beside it, byte for byte.
@@ -500,7 +502,9 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     for `dost-repair` and 152 for `dost-storage`. It compares the exit status, standard output, standard error and
     every file left anywhere in the engine's own directory, the working directory and what a case writes beside
     it. The numbered names (`journal.v1.damaged-N`, `journal.v1.pre-upgrade-N`, `.NAME.backup-N`) are matched by
-    what they hold, and two of them in one directory stay two. `make tools-compare` runs it, on the binaries Cargo
+    what they hold, and two of them in one directory stay two. The cases with names that are not UTF-8 are skipped
+    only where making such a name fails with `illegal byte sequence`; the last line then says they are not
+    covered, and `--all-cases`, which the receipts pass, makes that a failure. `make tools-compare` runs it, on the binaries Cargo
     reports it built, and it is a part of the receipts. The upgrade diagnostic says
     `dost-repair -data DIR -upgrade`, as Go's does, and this build has that tool.
 92. **Signals in `dost-storage`.** Go ends the context of the work on an interrupt or a termination signal
@@ -511,8 +515,19 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     again, which is what Go's runtime does with one that was ignored when the process began. Go's runtime cannot
     fail to take a signal. The system call can: then the signals already taken are given back, the node is closed
     and the tool ends with 1 and `watch for signals:` and the system's reason, words Go has no occasion for. The
-    test is alone in `tests/signals.rs`, so in a process of its own. The comparison of the tools sends no signal:
-    when one arrives relative to the work is timing.
+    test is alone in `tests/signals.rs`, so in a process of its own. `tests/signal_cleanup.rs` starts the built
+    tool on a legacy store of 32 records of a megabyte, for a migration and for a backup, and stops it at once (`SIGSTOP`). It lets the tool
+    run a quarter of a millisecond at a time and looks at the directory each time the tool is stopped again. When
+    the hidden directory of the destination is there and holds less than half of the source's bytes, the tool is
+    held inside a copy with more than half of it to do, and the copy looks at its context before every record or
+    every 128 KiB; the signal is sent to the stopped tool and it is continued. The tool ends with 1 and
+    `context canceled`, and neither the destination nor the hidden directory is left. If the tool went past the
+    half, or finished, within one such while, the work is begun again with a while a quarter as long, twelve
+    times at most. The tool is changed in nothing for this: it has no point at which it waits to be told to go
+    on, and neither has Go's. The test kills the tool if it has not ended and waits for it however the test
+    leaves; a tool that ends on its own without a finished destination fails the test at once, and no wait lasts
+    more than a minute. Go's tool does the same, run by hand on the same store. The comparison of the
+    tools sends no signal: when one arrives relative to the work is timing.
 93. **The words of a JSON error are go1.27.0's.** A text that is not JSON is refused in the words of that release's
     `json.Unmarshal`: the character that was not expected and where the scanner was
     (`invalid character 'x' looking for beginning of value`, `... in literal null (expecting 'l')`,
@@ -541,7 +556,7 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     Go's `os.ReadDir`; a name that is not valid UTF-8 is no segment's name in either engine. `Inner::bare` and
     `Node::over` build the node the log holds, and `write_range` writes `RANGE` for a given last segment where Go
     builds a segment log by hand to pass to `writeSegmentRange`.
-95. **The workflow log is compared with Go on 1,175 directories** (`workflowlog-go.txt`): each row holds a
+95. **The workflow log is compared with Go on 1,240 directories** (`workflowlog-go.txt`): each row holds a
     directory, the steps done to a log on it, what each step gave, and the directory afterwards, and Rust must
     give the same outcomes, error texts included, and leave the same bytes in every file. The clock and the
     randomness are fixed by the seam in both, so the identity, the witness and the segments are the same bytes.
@@ -554,18 +569,17 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     above has rows of its own, for the first and for the last of them (`armabove`). The writer and the replay each
     find the number by arming `dirsync` and calling their engine's `mkdirDurable` until it passes. The writer
     gives the same rows with the temporary directory two, three and six directories below its mount, and the
-    replay passes at two, three, four and six. Those failures are errors returned in the process. A process
-    killed at the same points (`workflow_boundary_kill_test.go`) is not driven: the driver has no request for the
-    log alone, and the `wf_` requests of row 10 bring the kills into the differential.
+    replay passes at two, three, four and six. A replay that reads and one that refuses run on stores with a witness and
+    without, a batch holds 1024 items and is refused at 1025, and a tree may hold a directory with nothing in it,
+    for the rows whose stray successor or staging name is one. Those failures are errors returned in the
+    process. A process killed at the same points is driven by the `wf_` requests: note 102.
 96. **Text that is not valid UTF-8 in a store another program wrote.** Go carries a key, an ID, a topic or a group
     name from a segment in a string, whatever its bytes, and go1.27.0 writes U+FFFD for each invalid byte when
     the string goes into JSON. `String::from_utf8_lossy` gives one U+FFFD for a multibyte sequence cut short,
     which is two or three bytes. `gojson::to_string_like_go` replaces byte by byte, and the export of a backup and
     the records read from a segment use it. `foreign-text-go.txt` holds eight such stores and the journal Go
-    exports from each, and `tests/foreign_text.rs` requires the same bytes. The rows are derived, not written by
-    go1.27.0: Go 1.24.7 wrote them, with the escape `\ufffd` where go1.27.0 writes the three bytes, and the
-    escapes were replaced and each frame's length and checks computed again. The count of replacements, one for
-    each invalid byte, is Go 1.24.7's own.
+    exports from each, and `tests/foreign_text.rs` requires the same bytes. A run of `regenerate.sh` under go1.27.0 changed
+    no row of it.
 97. **Receipts are bound to what was published.** `scripts/rust_receipts.sh` takes the SHA-256 of each file as it
     writes it and keeps it in the run's own directory. At the end each file is read once more, and that copy must
     have the digest: a file changed after it was written fails the run with status 3, as one cut short does. The
@@ -593,44 +607,207 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
     `stat none\xff/journal.v1: no such file or directory` in Go has `none` and U+FFFD in Rust. The directory
     acted on, the exit status and everything else are the same; the comparison of the tools has no case that
     prints such an error, and none was left out for any other reason.
+100. **Go's `os.Remove` removes an empty directory too.** It unlinks the name, and if that fails removes it as a
+    directory; of the two errors it keeps the second, unless the second only says the name is no directory.
+    `journal::remove` does the same and is used wherever Go removes: the leftovers of a segment's creation, a
+    retired segment's files, an abandoned initialization, a retention's staging file, and the stray successor a
+    workflow log finds when it opens. With an empty directory under such a name both engines open the store; with
+    one that holds something both refuse, in the same words.
+
+## The workflow store
+
+101. **The store has one owner thread.** Go's `Store` is served by one goroutine that reads commands from a channel
+    of 16. Rust's is served by one thread that takes them from a queue of 16 under a mutex, with a condition
+    variable for a command arriving, for room being made and for the owner stopping. The owner takes the first
+    command and then only those already waiting, at most 32, stops taking when what they staged passes three
+    megabytes or 992 transitions, appends the group as one write, and answers each command after it. A failed
+    write is kept: every later command is answered with it and nothing more is applied. Commands still waiting
+    when the owner stops are dropped, and their callers see the store closed, as Go's `select` on `stopped`
+    gives. A command is a boxed closure over the state; what it returns besides an error travels through a cell
+    the caller reads after the answer. Go's `appendGroup` hook, which its tests replace, is a boxed function the
+    tests inside the crate replace. Each queue is a set ordered by due time and then run name, where Go keeps a
+    heap with that order: only the least element is ever looked at. A run's value, a transition's data, its steps
+    and its attributes keep whether they are nil, because Go writes `null` for nil and the bytes are compared. An
+    event's data is bytes, since a failure need not be UTF-8. `poll` takes whole milliseconds where Go takes a
+    `time.Duration` and uses its whole milliseconds. Two things Go does in an order that is not defined have one
+    here: the attributes of a start are checked in the order given, so of an attribute name that is not a label
+    and attributes that are too large together the first met is reported; and a `Store` dropped without `close`
+    leaves its owner waiting, as Go's is left. The store syncs no directory of its own: every sync is the workflow
+    log's, and those go through `journal::sync_path` where Go syncs a cleaned path.
+102. **The store is compared with Go through the driver.** The eight `wf_` requests are performed as
+    `cmd/dost-conform/workflow.go` performs them. All 64 conformance pairings of the workflow cases pass, each
+    engine opening what the other wrote, the kill and rollover cases among them. Three differential traces of a
+    new format, `workflow`, send 532 requests: every request of the store with what it keeps and what it refuses,
+    then a start and a two-transition poll killed and failed at each point of a write, then the same while a write
+    starts a second segment. Go and Rust give the same bytes for every reply, the error texts included, the same
+    kill lines, and the same bytes in every file. The traces name the tokens the polls return: with the seam's
+    inputs fixed they are the same in every engine and every run. The tests inside the crate are the Go
+    package's that need no second process: adoption, the commit points as failures, fixed inputs, grouping,
+    the payload budget, the fence after a failed write, signals, a last write that is damaged or cut short
+    before and after the marker covers it (`TestWorkflowGroupCrashImages`), and 32 workers that poll together
+    for one run (the scenario `competing-workers` of `TestActivityConformance`). The other five scenarios of
+    that test lose a start, a lease, a finish or a failure and open the store again; they have no test of
+    their own in the crate and are reached through the conformance cases and the traces, which kill the
+    driver at each point of a write.
+103. **`dostoevsky-workflow` depends on `dostoevsky-core` and `dostoevsky-format`, and `dostoevsky-cli` on
+    `dostoevsky-workflow`.** The two manifests and `Cargo.lock` say so; no outside crate is added. The three
+    errors of the workflow package are kinds of the engine's error, in the order of the driver's table.
+104. **A sync, a truncation and a rename name the step and the path.** Go's `File.Sync`, `File.Truncate` and
+    `os.Rename` give `sync store/segments: input/output error` and `rename A B: input/output error`. `sync_file`
+    takes the path the file was opened by and says the same, and so do the truncations and the renames that
+    publish a segment, an index, a rewritten journal, a backup, `RANGE` and the workflow metadata. A segment keeps
+    the path it was opened by; one it created keeps its staging name, `seg-N.tmp`, because the handle Go keeps
+    was opened by that name, and a later sync of it says so in both engines. The data sync of an append on Linux
+    is `fdatasync` called directly in Go, whose error is the reason alone, and stays so here; where the system
+    has no such call both fall back to the full sync and its named error. With each sync and rename that opening
+    a workflow store makes failed in turn by the system (`EIO`, injected at the call), on a new store and on
+    each of the 22 states a kill leaves, 106 failures in all, the two engines leave the same tree and give the
+    same replies as bytes, once the scratch directory each ran in, which the error of its own sync names, is
+    written the same for both.
+105. **A close is checked where Go checks one.** Dropping a `File` discards the result of the close.
+    `sync::close_file` closes the descriptor and reports `close PATH: reason`, and `sync::closing` gives it the
+    place Go gives it: after `RANGE.tmp` is written and before `RANGE` is published, so that a store whose
+    staging file does not close is refused and `RANGE.tmp` is left, as in Go; after the staged workflow metadata,
+    a cut tail, a repair copy and a backup's journal; and after the sync of a directory. Where Go keeps the first
+    error the close's is reported only if nothing failed before, and where Go joins them both are, one to a line.
+    Not checked, where Go does check: the closes of the journal, of its lock and of the active segment's handle
+    when a node closes (note 73), of a journal a retention replaced, and of the segment handle the workflow
+    log's rollover closes. Those files are dropped, and an error of their close is lost. With one of those
+    closes made to fail, Go reports the error in the reply to the close and Rust answers that the close went
+    well; the files are the same. The gate's failure injection on Linux counts 79 such runs: 64 for the journal
+    and its lock and 15 for a segment's handle at a node's close.
+    The close of each segment that a backup, a migration or a verification has scanned is checked, as Go's
+    `scanRetained` checks it: a backup whose segment does not close is refused with `close PATH: reason`. Before,
+    Rust completed a segmented backup that Go refused. No kept test makes that close fail.
+106. **A lease is at most what Go's duration holds.** `Poll` takes a `time.Duration`, a count of nanoseconds, so
+    its milliseconds are at most `i64::MAX / 1_000_000` (`store::MAX_LEASE_MILLIS`). `Store::poll` takes
+    milliseconds and refuses more as invalid before the command reaches the owner. The deadline is a checked sum
+    made at the top of each pass of the poll, before that pass writes; with the clock a count of nanoseconds and
+    the lease bounded it cannot overflow, and if it did the poll would be refused as invalid where Go's sum
+    wraps. The sums with a step's backoff wrap as Go's do: a backoff is at most 2^45 when it is registered.
+107. **Attributes are a map.** Go's `StartOnce` takes `map[string]string`. `Store::start_once` takes pairs, and
+    of pairs that repeat a key the last is the key's value. The pairs are folded before they are checked against
+    the label rule and the size limit, compared with an earlier start, or written, so a store answers the same
+    request the same way before and after it is opened again.
+108. **A panic in the owner ends the process, and no caller is answered.** A panic in Go's owner goroutine ends
+    the process with status 2, and no caller receives anything. A command and the append of a group each run
+    under `catch_unwind` inside the owner's loop, whose frame holds the answer sender of every caller it has
+    taken; a panic there is reported in Rust's words and the process exits with 2 before the loop regains
+    control, so no sender is dropped first. A panic of the loop's own unwinds it and drops the senders it holds,
+    and then ends the process the same way; a caller whose sender went without an answer waits for an owner that
+    stopped by a close, which this one did not, and is never answered. No destructor of another thread runs. The
+    text on standard error is Rust's and not Go's.
+    All three panics are tested in a second process, ten times each: a command's, an append's and the loop's
+    own. For the last, a test build of the loop calls a function of the tests on each pass, after the append and
+    with the senders of its group in hand, and holds a value declared before those senders whose drop during a
+    panic waits a fifth of a second; a caller that returned on its dropped sender ends the process with its own
+    status in that time. With `call` changed to return there, the test fails each time. A further test drops a
+    waiting caller's command without a panic: the caller is not answered while the store is open, and is told
+    `closed` once a close has stopped the owner. Outside a test build the loop is as it was.
+109. **A receipts directory is claimed by a file, not by `mkdir`.** `scripts/rust_receipts.sh` refuses a path where
+    anything is, makes the directory, and then creates `claimed` inside it under the shell's `set -C`, which opens
+    with `O_CREAT|O_EXCL`: of any number of runs that reach that open, the system gives the file to one, and only
+    that run writes receipts. Whether `mkdir` tells one caller or several that it made the directory no longer
+    matters; with the earlier claim and a `mkdir` that reports success for a directory that is there, every round
+    of eight callers had more than one winner. `claimed` stays in the directory and is committed with the
+    receipts: a run that saw no directory before the winner made it can come to the file at any time after. The
+    self-test runs 200 rounds of eight with the system's `mkdir` and 200 with such a stand-in, and
+    `scripts/rust_receipts.sh --claim-probe` runs 3000 of each.
+    The stand-in is a shell function named `mkdir` that calls the system's program by its path, read once with
+    `type -P`. It first called `command mkdir -p`, and under the bash 3.2.57 of macOS every round with it had no
+    winner: each of the eight callers is a group that runs in the background, and there that bash replaces the
+    caller with the program `command` names, so the caller ended inside its `mkdir` and never came to the claim.
+    The claim was not at fault; the system's `mkdir` gave one winner in every round. The self-test now shows the
+    stand-in to be one before it uses it: the system's `mkdir` refuses a directory that is there, the stand-in
+    reports success for it, and a caller in the background goes on after it.
+110. **The receipts' own directory is not a change to the working tree.** The claim writes `claimed` before
+    anything is read, so a run into a directory inside the checkout saw its own directory as one path that differs
+    from the commit, said `NOT_RUN: a clean working tree`, and ended NOT COMPLETE with every part passed; the
+    receipts of row 10 at `2c6e586e` carry that line. The reading at the start now leaves out that directory, as
+    the reading at the end already did, and nothing else: any other path that differs counts, and the self-test
+    checks both. A reading that fails ends the run with status 3. The directory is left out by its name as it
+    is spelled (`:(exclude,literal)`): a `*` in the name does not leave out a path beside the directory that
+    the name would match as a pattern, which the self-test checks with a directory named so and a file beside
+    it.
+111. **Directories are listed, made and removed as Go's `os` package does it** (`goos`). Two differences showed
+    when the gate failed single system calls under both engines.
+    A close of the segment directory that fails ended Rust's process with status 101: the standard library's
+    `ReadDir` panics when it is dropped and `closedir` reports a failure. Go's `os.ReadDir` does nothing with what
+    that close gave. `goos::read_dir` lists with the system's `opendir`, `readdir` and `closedir`, drops the
+    close's result, and gives the names sorted, as Go does. The type and the name of an entry are read at their
+    places in the system's `struct dirent`, which are written down for Linux on x86-64 and ARM64 and for
+    macOS; a test compares the listing with the standard library's for names of every length. On any other
+    system the standard library lists and removes, as before. The whole directory is read before anything is
+    done with a name, as in Go; the standard library gave the names one at a time, so a leftover could be
+    removed before a later read failed.
+    Opening a store asked the system to make directories that were there: `create_dir_all` calls `mkdir` and
+    reads the refusal. Go's `os.MkdirAll` looks first and calls nothing for a directory that is there, so with
+    that `mkdir` failing Go opened and Rust did not. `goos::mkdir_all` is Go's: it looks, goes up to the first
+    parent that is there, makes what is missing, and takes a `mkdir` that failed for a directory another made
+    meanwhile as no failure. Its error is Go's, `mkdir PATH: reason`, and a file in the directory's place is
+    `not a directory`, not `file exists`.
+    `remove_dir_all` lists with the same `ReadDir`. `goos::remove_all` is Go's `RemoveAll`: the name is first
+    removed as a file or an empty directory; failing that, the directory above it is opened, and everything
+    after goes down from that descriptor. A name is unlinked relative to the open directory that holds it
+    (`unlinkat`), and a directory is entered by opening it relative to its parent, as a directory and without
+    following a link (`openat` with `O_DIRECTORY` and `O_NOFOLLOW`), and listed through that descriptor. A link
+    put where a directory was while the removal runs is refused or unlinked, and what it leads to is not
+    entered; a test puts one there at that moment. Nothing is done with what the close of a directory gives,
+    as for a listing. The first failure is reported as Go names it, `unlinkat PATH: reason`. Go reads 1024
+    names at a time and opens the directory again while more are left; here every name is read before the
+    first is removed. The numbers of the flags are written down for Linux on x86-64 and ARM64 and for macOS,
+    and a test opens a directory, a file and a link with them. The two trees that are removed are the store's
+    own, an abandoned first initialisation and a backup's staging directory.
+    `tests/directories.rs` reads the sources of every crate and fails if anything but `goos` and the tests calls
+    the standard library's `read_dir`, `remove_dir_all`, `create_dir_all` or a recursive `DirBuilder`.
 
 ## Not yet known
 
-- **`seglayer-go.txt` was written with Go 1.24.7.** It holds no JSON and is not guarded.
 - **One row of `journal-entries-go.txt` was set by hand to Go 1.27.0's stated answer:** the time written with an
   escape (note 42). The rest of the file is what Go 1.24.7 wrote, and Go 1.27.0 writes the same for every other row.
-- **Row 4's three vector files were written with Go 1.24.7:** `logstate-go.txt`, `journal-entries-go.txt` and
-  `journal-go.txt`. The last two hold what `encoding/json` reads and writes and are guarded like the other such
-  files, so `regenerate.sh` under 1.27.0 writes them again. Their inputs leave out the two things known to differ
-  between the releases: invalid UTF-8, and base64 text given to a byte field that already has bytes.
 - **How calls are grouped under load.** Both engines write one caller's records in its order and give every
   record one offset, and the tests check that for Rust. How many calls share a write depends on timing in both, and
   is not compared: the differential sends one request at a time.
-- **Kill points of rows 9 and 10.** `store-kills`, `retention-kills` and `backup-kills` kill both engines at the
-  points of an append, of a segmented store's first initialisation and retention, of every step of a legacy
-  retention, and of a backup and a migration. The workflow log's points are compared as failures returned in the
-  process (note 95), not as kills: the requests that reach them are row 10's.
+- **Kills between the groups of one write.** Every named point of a write is killed at through the driver, for a
+  start, for a poll that stages two transitions, and at a rollover. The traces compare each reply after the store
+  is opened again and the files at the end of the trace, not the files as each kill left them; the conformance
+  cases have each engine open what the other left.
+- **How commands group under load in the store.** A test holds the owner inside one write and checks that the four
+  commands that wait become one group. How many share a write otherwise depends on timing in both engines.
 - **Seeds split over several frames are not compared with Go byte for byte.** A Rust test writes three groups with a
   mebibyte of state each, which go into three seed frames, and reads them back. A trace with such states would be
   several megabytes; the differential's retention traces have small states and one seed for each partition.
-- **Go 1.27.0 has written the rows, elsewhere.** On the pinned toolchain `regenerate.sh` changes no data row in any
-  file and five header lines. The files here keep the headers of the Go that wrote them on this machine, 1.24.7.
-  `repair-go.txt` is new with row 8 and was written by Go 1.24.7 on `main` `18da5402`; its rows hold no JSON that
-  the two releases read differently. A run of `regenerate.sh` under 1.27.0 should change its header and no row.
-- **go1.27.0 is not on the machine that wrote this.** `json-errors-go.txt` holds go1.27.0's rows because the 3,785
-  that differ from Go 1.24.7's were written by go1.27.0 elsewhere and put in; the header line still names the Go
-  that wrote the rest. What the rows do not show is not known: how that release names a member whose key is a
-  number, or holds a dot, in a binding error's path. Rust writes the key as it is.
-- **`foreign-text-go.txt` is derived** from Go 1.24.7's rows (note 96). `regenerate.sh` under go1.27.0 writes the
-  real ones; if they differ, `tests/foreign_text.rs` fails on them.
-- **`workflowlog-go.txt` was written by Go 1.24.7.** It holds no JSON but the configuration the log writes into its
-  first segment. The rows of the earlier file that go1.27.0 wrote otherwise all armed `dirsync` before an
-  opening, at another depth; no such row is left.
-- **A signal to `dost-storage` while it works** is handled as Go handles it (note 92), and what the two tools leave
-  when one arrives is not compared.
-- **Which Go wrote the vector files.** They are as Go 1.24.7 wrote them, with one row set by hand (note 42), and
-  `environment.txt` says so. Regenerated under Go 1.27.0 no data row differs, only the header that names the Go;
-  the files here keep the header of the Go that wrote them.
+- **go1.27.0 is not on the machine that wrote this.** Every vector file's first line names go1.27.0, and the rows
+  under it are that release's: a run of `regenerate.sh` under go1.27.0 on `main` `fbf9e87b` gave each file byte
+  for byte, `workflowlog-go.txt` but for its first line, which named the Go 1.24.7 that had written its newest
+  65 directories and now names go1.27.0. The tests here ran against Go 1.24.7's binaries.
+- **A binding error's path for a key that is a number, or holds a dot,** is not shown by any row of
+  `json-errors-go.txt`. Rust writes the key as it is.
+- **Errors of the system outside the steps of note 104.** A read or a write of the journal or of a segment that
+  fails, and an open of a sealed segment, an index or a filter, carry Go's reason without the operation and the
+  path that Go's `os` package puts before it. No conformance case, vector or differential trace reaches one, and
+  none was made to fail by injection.
+- **Failures of system calls are compared only while a workflow store opens.** The 106 failures of note 104 and
+  the failed close of `RANGE.tmp` were injected with `strace` on Linux, x86-64, against Go 1.24.7's driver. The
+  same calls during a publish, a retention, a backup, a repair or a migration, and any failure of a system call
+  on macOS, were not injected.
+- **The claim of a receipts directory with the uutils `mkdir`.** The probe and the self-test ran with GNU
+  coreutils 9.4 under bash 5.2, and with the `/bin/mkdir` of macOS 27.2.1 under bash 3.2.57 on APFS, each with the
+  stand-in as well. The council did not run them with the uutils `mkdir`; the gate's Linux ARM64 host has it.
+- **A failed close of a directory is not made to fail in a kept test.** The test of `goos` reports the close as
+  failed after closing, and the reading of the sources keeps the standard library's listing out. The failure
+  itself, `EIO` on the close of `store/segments`, is the gate's, injected with `strace` on Linux.
+- **The texts of errors when a tree cannot be removed.** `goos::remove_all` names the first failure as Go's
+  `RemoveAll` does, `unlinkat`, `openfdat` or `readdirnames` with the path. Nothing compares them with Go's,
+  and no test makes any but the first of the three.
+- **`goos` on Linux on x86-64.** The flags for entering a directory differ between Linux's architectures. The
+  tests of `goos` ran on Linux ARM64 and on macOS ARM64, not on x86-64. That a directory entered this way is
+  closed across an exec (`O_CLOEXEC`) is not tested anywhere.
+- **`goos` on any other system** lists and removes through the standard library, and was not compiled.
+- **Stopping and continuing the tool outside Linux.** `tests/signal_cleanup.rs` uses Linux's numbers for the two
+  signals on Linux and the BSD numbers, which are macOS's, everywhere else. It was run on Linux only.
+- **A signal to `dost-storage` while it works** is tested for Rust's tool (note 92) and was run by hand for Go's;
+  the comparison of the tools does not send one.
 - **Five rows were added by hand from Go 1.27.0's stated answers,** because that release is not on the machine that
   added them: the last row of `goquote-go.txt` (U+1FAE9) and the last four of `driver-requests-go.txt` (base64 text
   longer than the bytes a field holds). Their writers produce the same rows, last. Every other row of those files
@@ -640,4 +817,6 @@ Where a Go file mixes encoding with file access, the encoding goes to `dostoevsk
   newer lints object to; that could not be confirmed with a newer release.
 - **Wire bytes of a server.** The differential driver compares stores and driver replies. Comparing wire bytes needs
   the server (row 11).
-- **Other platforms.** Everything ran on one x86-64 Linux machine.
+- **Other platforms.** Up to `2c6e586e` everything the council ran was on one x86-64 Linux machine. What changed
+  after it was run on macOS, ARM64, under go1.27.0, and each set of receipts names its own machine and its Go.
+  The council has run nothing on Linux ARM64.

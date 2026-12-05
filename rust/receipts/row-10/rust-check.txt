@@ -1,0 +1,440 @@
+$ check
+    Checking dostoevsky-format v0.0.0 (rust/crates/dostoevsky-format)
+    Checking subtle v2.6.1
+    Checking dostoevsky-node v0.0.0 (rust/crates/dostoevsky-node)
+    Checking dostoevsky-server v0.0.0 (rust/crates/dostoevsky-server)
+    Checking dostoevsky-py v0.0.0 (rust/crates/dostoevsky-py)
+    Checking dostoevsky-core v0.0.0 (rust/crates/dostoevsky-core)
+    Checking dostoevsky-wire v0.0.0 (rust/crates/dostoevsky-wire)
+    Checking dostoevsky-workflow v0.0.0 (rust/crates/dostoevsky-workflow)
+    Checking dostoevsky-cli v0.0.0 (rust/crates/dostoevsky-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.98s
+   Compiling dostoevsky-format v0.0.0 (rust/crates/dostoevsky-format)
+   Compiling subtle v2.6.1
+   Compiling dostoevsky-py v0.0.0 (rust/crates/dostoevsky-py)
+   Compiling dostoevsky-server v0.0.0 (rust/crates/dostoevsky-server)
+   Compiling dostoevsky-node v0.0.0 (rust/crates/dostoevsky-node)
+   Compiling dostoevsky-core v0.0.0 (rust/crates/dostoevsky-core)
+   Compiling dostoevsky-wire v0.0.0 (rust/crates/dostoevsky-wire)
+   Compiling dostoevsky-workflow v0.0.0 (rust/crates/dostoevsky-workflow)
+   Compiling dostoevsky-cli v0.0.0 (rust/crates/dostoevsky-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.63s
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_cli-8a6771859b28ae4e)
+
+running 7 tests
+test conform::tests::replies_are_the_go_driver_s_bytes ... ok
+test conform::tests::requests_decode_as_in_go ... ok
+test conform::tests::serves_until_end_of_input_and_keeps_the_order_of_checks ... ok
+test goflag::tests::a_name_that_begins_with_several_bytes_is_not_defined ... ok
+test goflag::tests::an_argument_is_bytes ... ok
+test goflag::tests::flags_are_read_as_go_reads_them ... ok
+test conform::tests::the_node_s_requests_reach_the_node ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/bin/dost-conform.rs (../.dev/rust-target/debug/deps/dost_conform-0be92d6d88e6d5f7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/dost-repair.rs (../.dev/rust-target/debug/deps/dost_repair-64846380879883e1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/dost-storage.rs (../.dev/rust-target/debug/deps/dost_storage-a9f3cf890ccc336d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/driver_process.rs (../.dev/rust-target/debug/deps/driver_process-33b5fbe543030e16)
+
+running 2 tests
+test a_request_is_answered_at_its_closing_brace ... ok
+test input_the_go_driver_stops_at_ends_the_driver_with_status_1 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/go_vectors.rs (../.dev/rust-target/debug/deps/go_vectors-41fc753011c6f0ce)
+
+running 1 test
+test requests_bind_as_the_go_driver_binds_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests/signal_cleanup.rs (../.dev/rust-target/debug/deps/signal_cleanup-b3b812df17937034)
+
+running 1 test
+test a_signal_ends_the_work_and_nothing_of_the_destination_is_left ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.90s
+
+     Running tests/signals.rs (../.dev/rust-target/debug/deps/signals-707b1617cbc6a7eb)
+
+running 1 test
+test a_signal_ends_the_context_and_what_was_there_before_comes_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/tools.rs (../.dev/rust-target/debug/deps/tools-79b6e2d200426aca)
+
+running 2 tests
+test the_repair_tool_asks_for_a_directory_and_ends_with_two ... ok
+test the_storage_tool_ends_with_nought_for_help_two_for_a_flag_and_one_otherwise ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_core-d18afae3a2086a07)
+
+running 30 tests
+test errors::tests::the_kinds_are_the_go_driver_s_codes_in_its_order ... ok
+test goos::tests::a_close_that_fails_is_not_an_error_of_the_listing ... ok
+test goos::tests::a_directory_is_entered_as_one_and_not_through_a_link ... ok
+test goos::tests::a_directory_that_is_there_is_not_made_again ... ok
+test errors::tests::the_first_kind_in_the_driver_order_is_reported ... ok
+test goos::tests::a_file_is_no_directory_and_a_directory_made_meanwhile_is_one ... ok
+test goos::tests::a_link_put_where_a_directory_was_is_not_entered ... ok
+test goos::tests::a_listing_is_the_standard_library_s_sorted ... ok
+test goos::tests::a_listing_that_cannot_be_opened_says_so ... ok
+test goos::tests::missing_directories_are_made_from_the_top_down_for_this_user_alone ... ok
+test id_index::tests::equal_fingerprints_chain_newest_first ... ok
+test journal::tests::a_file_that_ends_before_its_size_is_an_error_not_a_torn_tail ... ok
+test journal::tests::paths_are_cleaned_as_go_cleans_them ... ok
+test notify::tests::a_signal_reaches_the_subscribers_of_its_key_and_the_limit_counts_them ... ok
+test publish_queue::tests::a_group_is_one_write_unless_a_call_in_it_must_be_refused_alone ... ok
+test seam::tests::the_contract_as_the_go_package_keeps_it ... ok
+test goos::tests::a_tree_is_removed_and_a_link_in_it_is_not_followed ... ok
+test seglayer_tests::a_process_killed_at_a_segment_point_leaves_a_log_that_opens ... ok
+test seglayer_tests::child_appends_with_a_kill_point ... ok
+test seglayer_tests::only_a_refused_name_is_a_reason_to_skip ... ok
+test seglayer_tests::a_segment_that_may_not_be_retired_keeps_every_file ... ok
+test seglayer_tests::opening_removes_leftovers_and_refuses_a_gap ... ok
+test sync::naming::a_close_is_reported_after_what_came_before_it ... ok
+test sync::naming::a_failed_step_names_the_operation_and_the_path ... ok
+test sync::naming::an_open_file_is_synced_and_closed ... ok
+test seglayer_vector_tests::the_segment_layer_matches_go ... ok
+test sync_path_tests::clearing_an_abandoned_start_syncs_the_data_directory ... ok
+test sync_path_tests::the_empty_path_stays_empty ... ok
+test sync_path_tests::the_copy_of_removed_bytes_syncs_the_directory_it_was_made_in ... ok
+test workflow_log::tests::the_witness_and_the_log_are_go_s ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+
+     Running tests/directories.rs (../.dev/rust-target/debug/deps/directories-75864b36fd9cf289)
+
+running 2 tests
+test the_reading_leaves_out_tests_and_comments ... ok
+test the_standard_library_lists_makes_and_removes_directories_only_in_goos ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/foreign_text.rs (../.dev/rust-target/debug/deps/foreign_text-27e998216ede7c56)
+
+running 2 tests
+test an_export_writes_one_replacement_for_each_invalid_byte ... ok
+test an_export_from_a_foreign_store_is_go_s ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/go_vectors.rs (../.dev/rust-target/debug/deps/go_vectors-2fb586cd376d9627)
+
+running 3 tests
+test journal_entries_read_and_write_as_in_go ... ok
+test the_admission_sketch_and_the_location_index_match_go ... ok
+test log_state::the_log_state_and_the_replayer_match_go ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+     Running tests/joined_paths.rs (../.dev/rust-target/debug/deps/joined_paths-4bc699e54aa23670)
+
+running 3 tests
+test a_repair_changes_the_journal_the_cleaned_path_leads_to ... ok
+test a_store_is_opened_where_the_cleaned_path_leads ... ok
+test a_workflow_log_is_opened_where_the_cleaned_path_leads ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/journal.rs (../.dev/rust-target/debug/deps/journal-aac85998aef4df25)
+
+running 9 tests
+test a_directory_that_cannot_be_synced_is_not_opened ... ok
+test a_directory_with_a_temporary_journal_and_no_journal_is_refused ... ok
+test a_failed_write_or_sync_stops_the_journal_until_it_is_opened_again ... ok
+test a_journal_with_frames_refuses_writes_until_it_is_recovered ... ok
+test a_process_killed_at_a_journal_point_leaves_a_journal_that_opens ... ok
+test appends_are_read_back_and_recovered ... ok
+test child_appends_with_a_kill_point ... ok
+test one_process_holds_a_directory_at_a_time ... ok
+test read_gives_the_decoder_s_reason_alone ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/journal_vectors.rs (../.dev/rust-target/debug/deps/journal_vectors-3d3c2393b99a0161)
+
+running 1 test
+test the_journal_matches_go ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/json_error_vectors.rs (../.dev/rust-target/debug/deps/json_error_vectors-d3c0810755610f2e)
+
+running 1 test
+test json_errors_have_go_s_words ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/kill_point.rs (../.dev/rust-target/debug/deps/kill_point-6484d0c7fe6f4230)
+
+running 2 tests
+test child_reaches_the_kill_point ... ok
+test a_kill_point_writes_its_line_and_the_process_dies_by_sigkill ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/node.rs (../.dev/rust-target/debug/deps/node-f7f949bc22831a1c)
+
+running 11 tests
+test a_directory_is_opened_by_one_node_in_one_format_with_one_layout ... ok
+test a_backup_is_whole_or_absent_and_a_damaged_segment_is_found ... ok
+test a_failed_append_stops_a_store_of_either_format ... ok
+test a_failed_range_publication_or_directory_sync_stops_the_store_until_it_is_opened_again ... ok
+test a_reader_waits_for_its_record_and_for_nothing_else ... ok
+test callers_in_parallel_each_get_their_own_offset ... ok
+test fold_and_pipe_run_until_their_context_ends ... ok
+test legacy_retention_rewrites_the_journal_and_releases_the_old_file ... ok
+test retention_writes_back_a_time_at_the_year_edge_in_the_zone_it_was_read_with ... ok
+test segmented_retention_retires_only_what_every_reader_is_past ... ok
+test the_cap_refuses_publishes_first_and_commits_after_a_reserve ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s
+
+     Running tests/path_errors.rs (../.dev/rust-target/debug/deps/path_errors-7c277545ce2f15b9)
+
+running 4 tests
+test a_file_where_a_directory_must_be_is_no_directory ... ok
+test errors_of_the_operating_system_name_the_operation_and_the_path ... ok
+test remove_is_go_s ... ok
+test a_range_that_cannot_be_staged_names_its_staging_file ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/relative_destination.rs (../.dev/rust-target/debug/deps/relative_destination-59df5864069a9c51)
+
+running 1 test
+test a_backup_and_a_migration_to_a_parent_relative_destination_go_there ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/repair_vectors.rs (../.dev/rust-target/debug/deps/repair_vectors-b4c39ef8441847eb)
+
+running 1 test
+test inspection_repair_and_upgrade_match_go ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/retention_vectors.rs (../.dev/rust-target/debug/deps/retention_vectors-698d8a6a97f3f882)
+
+running 2 tests
+test a_scratch_directory_that_is_already_there_is_left_alone ... ok
+test legacy_retention_writes_the_journal_go_writes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/synced_directory.rs (../.dev/rust-target/debug/deps/synced_directory-94576288eaa612b4)
+
+running 2 tests
+test a_workflow_log_opens_through_a_path_whose_spelling_leads_nowhere ... ok
+test a_node_opens_through_a_path_whose_spelling_leads_nowhere ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/workflow_log.rs (../.dev/rust-target/debug/deps/workflow_log-bc19fe41dd7c7c79)
+
+running 1 test
+test a_store_from_before_the_witness_is_adopted_and_then_only_the_workflow_log_opens_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_format-a9946a198709c020)
+
+running 20 tests
+test base64::tests::refuses_what_go_refuses_and_skips_newlines ... ok
+test base64::tests::known_vectors_round_trip ... ok
+test frame3::tests::a_fence_is_a_frame_with_no_body ... ok
+test crc32c::tests::the_table_and_the_processor_agree_and_chain ... ok
+test frame3::tests::every_single_bit_flip_is_detected ... ok
+test frame3::tests::the_zero_time_is_the_smallest_value ... ok
+test frame3::tests::sealing_checks_that_a_header_is_there ... ok
+test gojson::tests::a_stream_waits_for_the_rest ... ok
+test frame3::tests::truncation_at_every_length_is_a_short_frame ... ok
+test gojson::tests::invalid_utf8_is_written_raw_and_both_forms_read_the_same ... ok
+test gojson::tests::reads_what_go_reads ... ok
+test gojson::tests::refuses_what_go_refuses ... ok
+test gojson::tests::strings_match_the_go_encoder ... ok
+test gojson::tests::writes_values_as_go_does ... ok
+test goquote::tests::bytes_that_are_not_text ... ok
+test goquote::tests::the_forms_by_name ... ok
+test gojson::tests::reads_and_refuses_exactly_what_the_go_decoder_does ... ok
+test sha256::tests::a_digest_taken_in_pieces_is_the_digest_of_the_whole ... ok
+test sha256::tests::lengths_around_the_block_size ... ok
+test sha256::tests::standard_vectors ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/go_vectors.rs (../.dev/rust-target/debug/deps/go_vectors-ca52604f01e99b48)
+
+running 11 tests
+test a_refused_checkpoint_leaves_the_buffer_as_it_was ... ok
+test base64_matches_go ... ok
+test crc32c_matches_go ... ok
+test checkpoints_match_go ... ok
+test quoting_matches_go ... ok
+test the_frame_time_field_matches_go ... ok
+test frames_match_go ... ok
+test the_record_scanner_matches_go ... ok
+test the_segment_index_matches_go ... ok
+test times_match_go ... ok
+test the_id_table_and_filter_match_go ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.34s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_node-87e9f6b86215f8cc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_py-8038d361d4826fab)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_server-8efbb2816fe9c411)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_wire-e7d63fb7edf91c6a)
+
+running 10 tests
+test wire::tests::append_keeps_what_is_there ... ok
+test wire::tests::a_client_accepts_only_a_usable_welcome ... ok
+test wire::tests::code_names ... ok
+test wire::tests::authenticate_checks_the_token_before_the_version ... ok
+test wire::tests::invalid_vectors ... ok
+test wire::tests::limits_match_the_vector_file ... ok
+test wire::tests::reply_bounds ... ok
+test wire::tests::the_largest_legal_frames_fit ... ok
+test wire::tests::valid_vectors ... ok
+test wire::tests::every_decision_matches_the_go_codec ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/go_more_vectors.rs (../.dev/rust-target/debug/deps/go_more_vectors-dd5f42dc3ba938a6)
+
+running 1 test
+test large_inputs_and_encoder_refusals_match_the_go_codec ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.86s
+
+     Running unittests src/lib.rs (../.dev/rust-target/debug/deps/dostoevsky_workflow-829f3b81ca6848e6)
+
+running 17 tests
+test store::tests::a_damaged_last_write_is_dropped_whole_or_refused_with_its_bytes_kept ... ok
+test store::tests::a_caller_whose_sender_went_waits_for_a_close ... ok
+test store::tests::a_failed_replay_leaves_the_older_format ... ok
+test store::tests::a_failed_write_stops_the_store_until_it_is_opened_again ... ok
+test store::tests::a_group_keeps_to_its_payload_budget ... ok
+test store::tests::a_panic_in_the_owner_ends_the_process ... ok
+test store::tests::a_lease_outside_go_s_range_is_refused_and_the_store_goes_on ... ok
+test store::tests::a_skipped_pass_of_the_mid_append_point_writes_nothing ... ok
+test store::tests::a_transition_is_go_s_json ... ok
+test store::tests::an_interrupted_initialization_can_be_started_again ... ok
+test store::tests::attributes_that_repeat_a_key_are_a_map_s_before_and_after_reopening ... ok
+test store::tests::commands_that_wait_are_written_as_one_group ... ok
+test store::tests::every_abandoned_shape_opens ... ok
+test store::tests::every_commit_point_fails_the_operation ... ok
+test store::tests::of_workers_that_poll_together_one_is_given_the_run ... ok
+test store::tests::signals_replay ... ok
+test store::tests::with_fixed_inputs_two_runs_store_the_same_bytes ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.66s
+
+   Doc-tests dostoevsky_cli
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_core
+
+running 23 tests
+test crates/dostoevsky-core/src/lib.rs - (line 111) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 104) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 121) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 128) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 135) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 142) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 12) ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 149) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 156) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 163) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 172) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 30) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 35) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 22) ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 40) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 53) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 45) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 60) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 67) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 74) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 81) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 90) - compile fail ... ok
+test crates/dostoevsky-core/src/lib.rs - (line 97) - compile fail ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+
+   Doc-tests dostoevsky_format
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_node
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_py
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_wire
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dostoevsky_workflow
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit status 0
+end of rust-check.txt

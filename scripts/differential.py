@@ -55,7 +55,7 @@ import time
 
 TRACES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rust", "differential", "traces")
 DEADLINE = 120
-FORMATS = ("legacy", "segmented")
+FORMATS = ("legacy", "segmented", "workflow")
 INPUTS = {"start": 1790000000000000000, "step": 1000, "seed": 20261128}
 
 
@@ -65,6 +65,11 @@ class Broken(Exception):
 
 def text(value):
     return base64.b64encode(value.encode()).decode()
+
+
+def byte_string(value):
+    """A string is sent as its UTF-8 bytes; {"base64": ...} names bytes that are not text."""
+    return value["base64"] if isinstance(value, dict) else text(value)
 
 
 def requests_of(trace, fmt):
@@ -80,11 +85,19 @@ def requests_of(trace, fmt):
             request.setdefault("node", "a")
             request.setdefault("nodes", ["a"])
             request.setdefault("topics", {"events": 1})
+        if request["op"] == "wf_open":
+            request.setdefault("dir", "store")
         if request["op"] in ("publish", "read", "read_batch", "position", "commit_batch"):
             request.setdefault("topic", "events")
         for key in ("value", "state"):
             if key in request:
                 request[key] = text(request[key])
+        if "input_size" in request:
+            # A JSON string of that many bytes.
+            request["input"] = '"%s"' % ("x" * (request.pop("input_size") - 2))
+        for key in ("input", "failure"):
+            if key in request:
+                request[key] = byte_string(request[key])
         if "items" in request:
             request["items"] = [dict(m, value=text(m.get("value", "")), topic=m.get("topic", "events")) for m in request["items"]]
         if "floors" in request:
@@ -503,6 +516,11 @@ def check(trace_name, trace):
         for key in ("value", "state", "dir", "dest", "topic"):
             if key in q and not isinstance(q[key], str):
                 usage("trace %s: %s in a request wants text" % (trace_name, key))
+        for key in ("input", "failure"):
+            if key in q and not isinstance(q[key], str) and not (isinstance(q[key], dict) and set(q[key]) == {"base64"} and isinstance(q[key]["base64"], str)):
+                usage("trace %s: %s in a request wants text, or base64 in an object" % (trace_name, key))
+        if "input_size" in q and (isinstance(q["input_size"], bool) or not isinstance(q["input_size"], int) or q["input_size"] < 2 or "input" in q):
+            usage("trace %s: input_size wants a size of two or more, and no input beside it" % trace_name)
         for item in q.get("items", []) if isinstance(q.get("items", []), list) else usage("trace %s: items wants a list" % trace_name):
             if not isinstance(item, dict) or not isinstance(item.get("value", ""), str) or not isinstance(item.get("topic", ""), str):
                 usage("trace %s: an item wants an object with text for value and topic" % trace_name)
