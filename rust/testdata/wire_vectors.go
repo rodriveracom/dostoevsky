@@ -4,7 +4,7 @@
 //
 //	go run rust/testdata/wire_vectors.go > rust/testdata/wire-go.txt
 //
-// Run from the repository root. Every frame of wire/testdata/vectors.json is damaged in many small ways, and each
+// Run from the repository root. Every frame of contracts/v1/wire/vectors.json is damaged in many small ways, and each
 // result is given to the Go decoders. One line per input and decoder: the decoder ("Q" request, "P" reply, "L" hello,
 // "W" welcome), the input in hex, Go's verdict, and the fields Go decoded. Frames of megabytes, and the encoders, are
 // in wire_more_vectors.go.
@@ -47,7 +47,7 @@ func verdict(err error) string {
 func x(b []byte) string { return "-" + hex.EncodeToString(b) + "-" }
 
 func main() {
-	raw, err := os.ReadFile("wire/testdata/vectors.json")
+	raw, err := os.ReadFile("contracts/v1/wire/vectors.json")
 	if err != nil {
 		panic(err)
 	}

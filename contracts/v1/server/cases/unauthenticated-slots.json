@@ -1,0 +1,12 @@
+{
+ "covers": "with 64 connections not yet authenticated the next is closed at once, without a byte",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start"},
+  {"do": "connect_many", "prefix": "u", "count": 64},
+  {"do": "connect", "conn": "over"},
+  {"do": "closed", "conn": "over", "within_ms": 2000},
+  {"do": "hello", "conn": "u0", "version": 1, "welcome": {"status": 0}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

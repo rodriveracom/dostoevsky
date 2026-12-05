@@ -27,7 +27,7 @@ type vectorFile struct {
 
 func load(t testing.TB) vectorFile {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/vectors.json")
+	raw, err := os.ReadFile("../contracts/v1/wire/vectors.json")
 	if err != nil {
 		t.Fatal(err)
 	}

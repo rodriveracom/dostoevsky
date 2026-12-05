@@ -1,0 +1,24 @@
+{
+ "covers": "a short token, one TLS flag without the other, negative limits and plaintext off this machine refuse to start; each is beside the start that differs only in that",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start_fails", "name": "token of 15 bytes", "token": "0123456789abcde"},
+  {"do": "start", "token": "0123456789abcdef"},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "start_fails", "name": "certificate without key", "tls": "certificate only"},
+  {"do": "start_fails", "name": "key without certificate", "tls": "key only"},
+  {"do": "start", "tls": true},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "start_fails", "name": "negative journal cap", "args": ["-journal-cap", "-1"]},
+  {"do": "start", "args": ["-journal-cap", "0"]},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "start_fails", "name": "negative read tasks", "args": ["-read-tasks", "-1"]},
+  {"do": "start", "args": ["-read-tasks", "0"]},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "start_fails", "name": "plaintext on every address", "listen": "0.0.0.0:0"},
+  {"do": "start", "listen": "0.0.0.0:0", "tls": true},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

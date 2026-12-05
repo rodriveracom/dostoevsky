@@ -16,7 +16,7 @@ VERSION := $(shell cat VERSION)
 help: ## List development, release and deployment commands
 	@awk 'BEGIN {FS=":.*## "} /^[a-z][a-z-]*:.*## / {printf "  %-18s %s\n", $$1, $$2}' Makefile
 
-verify: dev ## Run every check (format, vet, tests, race, build)
+verify: dev contracts ## Run every check (format, vet, tests, race, build, contracts)
 
 build: dev-build ## Build the examples under .dev/bin
 
@@ -131,6 +131,19 @@ conformance: ## Run the conformance cases against this engine (Linux, Python 3.1
 	@mkdir -p .dev/bin
 	@CGO_ENABLED=0 "$(GO)" build -o .dev/bin/dost-conform ./cmd/dost-conform
 	@PYTHONDONTWRITEBYTECODE=1 python3 scripts/conformance.py --engine go=.dev/bin/dost-conform
+
+# What every implementation must do, from outside (contracts/v1/README.md). Add an implementation by extending these.
+CONTRACT_ENGINES ?= --engine go=.dev/bin/dost-conform
+CONTRACT_SERVERS ?= --server go=.dev/bin/dostoevsky-server
+
+.PHONY: contracts
+contracts: ## Run the contracts/v1 cases of every area (Linux, Python 3.10+, openssl)
+	@mkdir -p .dev/bin
+	@CGO_ENABLED=0 "$(GO)" build -o .dev/bin/dost-conform ./cmd/dost-conform
+	@CGO_ENABLED=0 "$(GO)" build -o .dev/bin/dostoevsky-server ./cmd/dostoevsky-server
+	@PYTHONDONTWRITEBYTECODE=1 python3 contracts/v1/engine/run.py $(CONTRACT_ENGINES)
+	@PYTHONDONTWRITEBYTECODE=1 python3 contracts/v1/wire/run.py $(CONTRACT_SERVERS)
+	@PYTHONDONTWRITEBYTECODE=1 python3 contracts/v1/server/run.py $(CONTRACT_SERVERS)
 
 # The Rust engine (rust/README.md). Its build output goes to .dev/rust-target.
 CARGO ?= cargo

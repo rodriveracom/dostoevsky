@@ -1,0 +1,17 @@
+{
+ "covers": "an acknowledged publish and commit survive SIGKILL",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "kept", "mid": "x"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "call", "conn": "c", "frame": {"type": "commit", "id": 2, "topic": "jobs", "group": "g", "expected": 0, "state": "s"}, "reply": {"type": "commit_ok"}},
+  {"do": "stop", "signal": "KILL"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "kept", "mid": "x"}},
+  {"do": "call", "conn": "c", "frame": {"type": "position", "id": 2, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 1, "state": "s"}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 3, "topic": "jobs", "value": "kept", "mid": "x"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

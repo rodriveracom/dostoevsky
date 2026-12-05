@@ -1,0 +1,32 @@
+{
+ "covers": "SIGTERM and SIGINT each end the server with status 0 with a waiting read, a part frame and an unauthenticated connection open; what was acknowledged is there afterwards",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "kept"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "dial", "conn": "w"},
+  {"do": "dial", "conn": "p"},
+  {"do": "connect", "conn": "u"},
+  {"do": "send", "conn": "w", "frames": [{"type": "read", "id": 2, "topic": "jobs", "offset": 1, "wait_ms": 30000}, {"type": "ping", "id": 3}]},
+  {"do": "expect", "conn": "w", "replies": [{"type": "ping_ok", "id": 3}]},
+  {"do": "send", "conn": "p", "frames": [{"hex": "010000"}]},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "closed", "conn": "u"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "kept"}},
+  {"do": "dial", "conn": "w"},
+  {"do": "dial", "conn": "p"},
+  {"do": "connect", "conn": "u"},
+  {"do": "send", "conn": "w", "frames": [{"type": "read", "id": 2, "topic": "jobs", "offset": 1, "wait_ms": 30000}, {"type": "ping", "id": 3}]},
+  {"do": "expect", "conn": "w", "replies": [{"type": "ping_ok", "id": 3}]},
+  {"do": "send", "conn": "p", "frames": [{"hex": "010000"}]},
+  {"do": "stop", "signal": "INT"},
+  {"do": "closed", "conn": "u"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "kept"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

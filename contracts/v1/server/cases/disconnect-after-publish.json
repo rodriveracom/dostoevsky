@@ -1,0 +1,14 @@
+{
+ "covers": "closing the connection does not undo a publish the server has taken",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "send", "conn": "c", "frames": [{"type": "publish", "id": 1, "topic": "jobs", "value": "kept"}, {"type": "ping", "id": 2}]},
+  {"do": "expect", "conn": "c", "replies": [{"type": "ping_ok", "id": 2}], "ignore": [{"type": "publish_ok", "id": 1}]},
+  {"do": "close", "conn": "c"},
+  {"do": "dial", "conn": "r"},
+  {"do": "call", "conn": "r", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 10000}, "reply": {"type": "read_ok", "found": true, "value": "kept"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

@@ -103,7 +103,7 @@ followed by `disarm` with the expected `reached` before the driver ends; the run
 
 ## Case files
 
-`cases/*.json`: `formats` (`legacy`, `segmented`), `covers` (commits that fixed what the case checks) and `steps`. A step
+[`contracts/v1/engine/cases`](../../contracts/v1/engine/cases)`/*.json`: `formats` (`legacy`, `segmented`), `covers` (commits that fixed what the case checks) and `steps`. A step
 is an engine request (with `error`, `fails` or `expect`), or an action of the runner: `switch` (close, continue with the
 other engine), `kill`, `publish_many`, `snapshot`, `same`, `count`, and edits to files (`mark`, `truncate`, `flip`,
 `remember_bytes`, `bytes_unchanged`, `make_file`, `make_dir`, `remove_first`, `absent`). `only` limits a step to one format.

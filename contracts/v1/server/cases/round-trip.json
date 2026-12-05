@@ -1,0 +1,17 @@
+{
+ "covers": "publish, read, position and commit over the wire; a repeated commit is a conflict; a read past the end finds nothing",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 2, "topic": "jobs", "value": "one"}, "reply": {"type": "publish_ok", "partition": 0, "offset": 0}},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 3, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "offset": 0, "value": "one"}},
+  {"do": "call", "conn": "c", "frame": {"type": "position", "id": 4, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 0, "state": ""}},
+  {"do": "call", "conn": "c", "frame": {"type": "commit", "id": 5, "topic": "jobs", "group": "g", "expected": 0, "state": "state"}, "reply": {"type": "commit_ok"}},
+  {"do": "call", "conn": "c", "frame": {"type": "commit", "id": 5, "topic": "jobs", "group": "g", "expected": 0, "state": "state"}, "reply": {"type": "error", "code": "conflict"}},
+  {"do": "call", "conn": "c", "frame": {"type": "position", "id": 4, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 1, "state": "state"}},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 6, "topic": "jobs", "offset": 1, "wait_ms": 0}, "reply": {"type": "read_ok", "found": false}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

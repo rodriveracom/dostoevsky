@@ -1,0 +1,33 @@
+{
+ "covers": "one store: the first server writes, the second reads it and writes on, the first reads both and writes on again",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "a", "mid": "a"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "call", "conn": "c", "frame": {"type": "commit", "id": 2, "topic": "jobs", "group": "g", "expected": 0, "state": "s1"}, "reply": {"type": "commit_ok"}},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "switch"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "a", "mid": "a"}},
+  {"do": "call", "conn": "c", "frame": {"type": "position", "id": 2, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 1, "state": "s1"}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 3, "topic": "jobs", "value": "a", "mid": "a"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 4, "topic": "jobs", "value": "b", "mid": "b"}, "reply": {"type": "publish_ok", "offset": 1}},
+  {"do": "call", "conn": "c", "frame": {"type": "commit", "id": 5, "topic": "jobs", "group": "g", "expected": 1, "state": "s2"}, "reply": {"type": "commit_ok"}},
+  {"do": "stop", "signal": "KILL"},
+  {"do": "switch"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 1, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "b", "mid": "b"}},
+  {"do": "call", "conn": "c", "frame": {"type": "position", "id": 2, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 2, "state": "s2"}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 3, "topic": "jobs", "value": "b", "mid": "b"}, "reply": {"type": "publish_ok", "offset": 1}},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 4, "topic": "jobs", "value": "c"}, "reply": {"type": "publish_ok", "offset": 2}},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "switch"},
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 2, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "c"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

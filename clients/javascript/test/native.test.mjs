@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import * as wire from "../wire.js";
 import { NativeClient, ClientError, ConnectionLost, Overloaded } from "../native.js";
 
-const vectors = JSON.parse(readFileSync(new URL("../../../wire/testdata/vectors.json", import.meta.url)));
+const vectors = JSON.parse(readFileSync(new URL("../../../contracts/v1/wire/vectors.json", import.meta.url)));
 const hex = (b) => Buffer.from(b).toString("hex");
 const from = (h) => new Uint8Array(Buffer.from(h ?? "", "hex"));
 const str = (h) => Buffer.from(h, "hex").toString("utf8");

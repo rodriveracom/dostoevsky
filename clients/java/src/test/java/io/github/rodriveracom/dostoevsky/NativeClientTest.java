@@ -57,7 +57,7 @@ public final class NativeClientTest {
         check(e instanceof NativeClient.ConnectionLost c && c.sent == sent, "wanted lost sent=" + sent + ", got " + e);
     }
 
-    // The byte strings are from wire/testdata/vectors.json.
+    // The byte strings are from contracts/v1/wire/vectors.json.
     static void vectors() throws Exception {
         check(Arrays.equals(NativeClient.hello(TOKEN),
             hex("44535456010000001a006578616d706c652d746f6b656e2d6e6f742d612d736563726574")), "hello");

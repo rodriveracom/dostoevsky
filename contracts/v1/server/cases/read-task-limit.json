@@ -1,0 +1,16 @@
+{
+ "covers": "at the cap on read and position tasks another is refused, publishes go on, and the cap is free again afterwards",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start", "args": ["-read-tasks", "1"]},
+  {"do": "dial", "conn": "waiting"},
+  {"do": "dial", "conn": "active"},
+  {"do": "send", "conn": "waiting", "frames": [{"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 30000}, {"type": "ping", "id": 2}]},
+  {"do": "expect", "conn": "waiting", "replies": [{"type": "ping_ok", "id": 2}]},
+  {"do": "call", "conn": "active", "frame": {"type": "position", "id": 2, "topic": "jobs", "group": "g"}, "reply": {"type": "error", "code": "limit"}},
+  {"do": "call", "conn": "active", "frame": {"type": "publish", "id": 3, "topic": "jobs", "value": "item"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "expect", "conn": "waiting", "replies": [{"type": "read_ok", "id": 1, "found": true}]},
+  {"do": "until", "conn": "active", "frame": {"type": "position", "id": 4, "topic": "jobs", "group": "g"}, "reply": {"type": "position_ok", "next": 0}, "refused": {"type": "error", "code": "limit"}, "within_ms": 1000},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

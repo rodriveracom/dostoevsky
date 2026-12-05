@@ -1,0 +1,24 @@
+{
+ "covers": "the server refuses a socket below a directory others can write, in a directory others can enter, and where something that is not a socket exists; with that one thing changed, the same start succeeds",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "make_dir", "path": "open", "mode": "777"},
+  {"do": "make_dir", "path": "open/own", "mode": "700"},
+  {"do": "start_fails", "name": "writable ancestor", "unix": "open/own/sock"},
+  {"do": "set_mode", "path": "open", "mode": "700"},
+  {"do": "start", "unix": "open/own/sock"},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "make_dir", "path": "shared", "mode": "755"},
+  {"do": "start_fails", "name": "directory others can enter", "unix": "shared/sock"},
+  {"do": "set_mode", "path": "shared", "mode": "700"},
+  {"do": "start", "unix": "shared/sock"},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "make_dir", "path": "s", "mode": "700"},
+  {"do": "make_file", "path": "s/sock", "content": "not a socket"},
+  {"do": "start_fails", "name": "not a socket", "unix": "s/sock"},
+  {"do": "is", "path": "s/sock", "kind": "file", "content": "not a socket"},
+  {"do": "remove", "path": "s/sock"},
+  {"do": "start", "unix": "s/sock"},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dostoevsky_client import ClientError, Position, Receipt, Record, _wire, native  # noqa: E402
 from dostoevsky_client.native import AsyncNativeClient, ConnectionLost, NativeClient, Overloaded  # noqa: E402
 
-with open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "wire", "testdata", "vectors.json"), encoding="utf-8") as f:
+with open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "contracts", "v1", "wire", "vectors.json"), encoding="utf-8") as f:
     VECTORS = json.load(f)
 TOKEN = "example-token-not-a-secret"
 

@@ -1,0 +1,21 @@
+{
+ "covers": "the socket is mode 0600 in a directory of mode 0700; a stale one is replaced; a live one is not displaced",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start", "unix": "s/sock"},
+  {"do": "is", "path": "s", "kind": "dir", "mode": "700"},
+  {"do": "is", "path": "s/sock", "kind": "socket", "mode": "600"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "start_fails", "name": "live socket", "unix": "s/sock", "args": ["-data", "other"]},
+  {"do": "call", "conn": "c", "frame": {"type": "ping", "id": 2}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"},
+  {"do": "start", "unix": "s/sock", "args": ["-data", "other"]},
+  {"do": "stop", "signal": "KILL"},
+  {"do": "is", "path": "s/sock", "kind": "socket"},
+  {"do": "start", "unix": "s/sock"},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

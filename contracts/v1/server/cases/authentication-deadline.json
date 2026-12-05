@@ -1,0 +1,12 @@
+{
+ "covers": "a connection that never authenticates is closed after about 5 s",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start"},
+  {"do": "connect", "conn": "a"},
+  {"do": "closed", "conn": "a", "after_ms": 4000, "within_ms": 15000},
+  {"do": "dial", "conn": "b"},
+  {"do": "call", "conn": "b", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

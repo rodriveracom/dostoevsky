@@ -1,0 +1,16 @@
+{
+ "covers": "a bounded wait ends empty; a waiting read gets a record published later on another connection",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "reader"},
+  {"do": "dial", "conn": "writer"},
+  {"do": "call", "conn": "reader", "frame": {"type": "read", "id": 1, "topic": "jobs", "offset": 0, "wait_ms": 50}, "reply": {"type": "read_ok", "found": false}},
+  {"do": "send", "conn": "reader", "frames": [{"type": "read", "id": 2, "topic": "jobs", "offset": 0, "wait_ms": 30000}, {"type": "ping", "id": 3}]},
+  {"do": "expect", "conn": "reader", "replies": [{"type": "ping_ok", "id": 3}]},
+  {"do": "quiet", "conn": "reader", "ms": 200},
+  {"do": "call", "conn": "writer", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "late"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "expect", "conn": "reader", "replies": [{"type": "read_ok", "id": 2, "found": true, "value": "late"}]},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

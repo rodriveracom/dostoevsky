@@ -1,0 +1,18 @@
+{
+ "covers": "with all 4096 waits taken another waiting read is refused, a stored record and a read that does not wait are still served",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "o"},
+  {"do": "call", "conn": "o", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "v"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "fill_waits", "prefix": "w", "count": 4096, "per_connection": 205, "topic": "quiet"},
+  {"do": "sleep_ms", "ms": 500},
+  {"do": "call", "conn": "o", "frame": {"type": "read", "id": 2, "topic": "quiet", "offset": 0, "wait_ms": 30000}, "reply": {"type": "error", "code": "limit"}},
+  {"do": "call", "conn": "o", "frame": {"type": "read", "id": 3, "topic": "jobs", "offset": 0, "wait_ms": 30000}, "reply": {"type": "read_ok", "found": true, "value": "v"}},
+  {"do": "call", "conn": "o", "frame": {"type": "read", "id": 4, "topic": "quiet", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": false}},
+  {"do": "call", "conn": "o", "frame": {"type": "publish", "id": 5, "topic": "quiet", "value": "w"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "release_waits", "topic": "quiet"},
+  {"do": "call", "conn": "o", "frame": {"type": "read", "id": 6, "topic": "other", "offset": 0, "wait_ms": 50}, "reply": {"type": "read_ok", "found": false}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

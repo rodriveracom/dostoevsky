@@ -1,0 +1,11 @@
+{
+ "covers": "a failed publish among queued ones fails alone and cancels nothing behind it",
+ "formats": ["legacy", "segmented"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "c"},
+  {"do": "send", "conn": "c", "frames": [{"type": "publish", "id": 1, "topic": "jobs", "value": "first", "mid": "x"}, {"type": "publish", "id": 2, "topic": "jobs", "value": "second", "mid": "y"}, {"type": "publish", "id": 3, "topic": "jobs", "value": "different", "mid": "x"}, {"type": "publish", "id": 4, "topic": "jobs", "value": "third", "mid": "z"}]},
+  {"do": "expect", "conn": "c", "replies": [{"type": "publish_ok", "id": 1, "offset": 0}, {"type": "publish_ok", "id": 2, "offset": 1}, {"type": "error", "id": 3, "code": "conflict"}, {"type": "publish_ok", "id": 4, "offset": 2}], "any_order": true},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

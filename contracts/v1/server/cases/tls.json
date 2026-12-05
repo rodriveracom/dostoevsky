@@ -1,0 +1,14 @@
+{
+ "covers": "over TLS the same protocol is served; a plaintext HELLO to that server gets no WELCOME",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start", "tls": true},
+  {"do": "dial", "conn": "c"},
+  {"do": "call", "conn": "c", "frame": {"type": "publish", "id": 1, "topic": "jobs", "value": "v"}, "reply": {"type": "publish_ok", "offset": 0}},
+  {"do": "plaintext_refused", "within_ms": 15000},
+  {"do": "call", "conn": "c", "frame": {"type": "read", "id": 2, "topic": "jobs", "offset": 0, "wait_ms": 0}, "reply": {"type": "read_ok", "found": true, "value": "v"}},
+  {"do": "dial", "conn": "e"},
+  {"do": "call", "conn": "e", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

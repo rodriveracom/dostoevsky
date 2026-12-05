@@ -1,0 +1,11 @@
+{
+ "covers": "a frame begun and not finished closes the connection after about 40 s",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start"},
+  {"do": "dial", "conn": "part"},
+  {"do": "send", "conn": "part", "frames": [{"hex": "010000"}]},
+  {"do": "closed", "conn": "part", "after_ms": 35000, "within_ms": 60000},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}

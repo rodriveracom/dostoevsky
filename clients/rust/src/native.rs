@@ -985,7 +985,7 @@ mod tests {
         data
     }
 
-    // The byte strings below are from wire/testdata/vectors.json.
+    // The byte strings below are from contracts/v1/wire/vectors.json.
     #[test]
     fn encodes_the_vectors() {
         assert_eq!(

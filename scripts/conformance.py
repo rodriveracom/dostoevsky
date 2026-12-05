@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 
-CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cmd", "dost-conform", "cases")
+CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "v1", "engine", "cases")
 TIMEOUT = 120
 FORMATS = ("legacy", "segmented", "workflow")
 # The runner's own actions and the keys each takes, besides "do" and "only".

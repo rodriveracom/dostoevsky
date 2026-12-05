@@ -1,0 +1,26 @@
+{
+ "covers": "refusals carry a status and nothing else and close; the token is checked before the version; a stranger gets no reply; a newer client gets version 1",
+ "formats": ["legacy"],
+ "steps": [
+  {"do": "start"},
+  {"do": "connect", "conn": "a"},
+  {"do": "hello", "conn": "a", "version": 1, "token": "wrong-token-wrong-token", "welcome": {"status": 2}},
+  {"do": "closed", "conn": "a"},
+  {"do": "connect", "conn": "b"},
+  {"do": "hello", "conn": "b", "version": 1, "token": "short", "welcome": {"status": 2}},
+  {"do": "closed", "conn": "b"},
+  {"do": "connect", "conn": "c"},
+  {"do": "hello", "conn": "c", "version": 0, "welcome": {"status": 12}},
+  {"do": "closed", "conn": "c"},
+  {"do": "connect", "conn": "d"},
+  {"do": "hello", "conn": "d", "version": 0, "token": "wrong-token-wrong-token", "welcome": {"status": 2}},
+  {"do": "closed", "conn": "d"},
+  {"do": "connect", "conn": "e"},
+  {"do": "send", "conn": "e", "frames": [{"hex": "474554202f2048545450"}]},
+  {"do": "closed", "conn": "e"},
+  {"do": "connect", "conn": "g"},
+  {"do": "hello", "conn": "g", "version": 9, "welcome": {"status": 0, "version": 1, "max_body": 1056768}},
+  {"do": "call", "conn": "g", "frame": {"type": "ping", "id": 1}, "reply": {"type": "ping_ok"}},
+  {"do": "stop", "signal": "TERM"}
+ ]
+}
