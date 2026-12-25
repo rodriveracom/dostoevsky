@@ -1,10 +1,10 @@
 name: ci
 
-# A pull request gets one quick job, `smoke`, that finishes in a few minutes:
-# formatting and syntax of what a change most often breaks. The full multi-language
-# verification runs after a merge to main and every night. There is no Go kit and no
-# Pandoc here: the engine is Rust, and the release tools are Python from the standard library.
-# The compartment feature build has its own job, `sdk18-test`, which runs whenever `verify` does.
+# A pull request gets two jobs: `smoke`, which finishes in a few minutes (formatting and syntax of
+# what a change most often breaks), and `sdk18-test`, the compartment feature build. The full
+# multi-language verification runs after a merge to main and every night, `sdk18-test` with it.
+# There is no Go kit and no Pandoc here: the engine is Rust, and the release tools are Python from
+# the standard library.
 
 # A push to main is not a trigger here: publish.yml calls this workflow (workflow_call) as its
 # `verify` job, so the full verification is a gate of the tag and of every registry publication
@@ -83,7 +83,7 @@ jobs:
   # `make verify` builds the default features only, so it does not compile the compartment engine or its bindings.
   sdk18:
     name: sdk18-test
-    if: ${{ github.event_name != 'pull_request' }}
+    # No condition: a required check that is skipped counts as passed.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
