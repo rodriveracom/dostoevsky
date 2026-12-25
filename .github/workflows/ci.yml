@@ -4,6 +4,7 @@ name: ci
 # formatting and syntax of what a change most often breaks. The full multi-language
 # verification runs after a merge to main and every night. There is no Go kit and no
 # Pandoc here: the engine is Rust, and the release tools are Python from the standard library.
+# The compartment feature build has its own job, `sdk18-test`, which runs whenever `verify` does.
 
 # A push to main is not a trigger here: publish.yml calls this workflow (workflow_call) as its
 # `verify` job, so the full verification is a gate of the tag and of every registry publication
@@ -80,3 +81,23 @@ jobs:
         run: make node-package-test
       - name: The Python wheel, installed into fresh virtual environments
         run: make python-wheel-test
+
+  # `make verify` builds the default features only, so it does not compile the compartment engine or its bindings.
+  sdk18:
+    name: sdk18-test
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Toolchain pinned in rust/rust-toolchain.toml
+        working-directory: rust
+        run: rustup toolchain install
+      - name: make sdk18-test (compartment engine tests, then the Python and Node compartment calls)
+        run: make sdk18-test
