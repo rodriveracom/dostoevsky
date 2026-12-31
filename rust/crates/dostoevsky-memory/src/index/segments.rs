@@ -1616,7 +1616,7 @@ mod tests {
         let w = SegmentWriter::open(&root, &c).unwrap();
         assert_eq!(w.current_index().refresh(&c).unwrap(), 3);
         drop(w);
-        dostoevsky_core::goos::remove_all(root).unwrap();
+        dostoevsky_core::goos::remove_all(&root).unwrap();
     }
     #[test]
     fn disk_current_counts_visible_records_across_seal() {
