@@ -212,6 +212,20 @@ class Nats:
     def read(self, offset):
         return self._run(self._js.get_msg("EVENTS", seq=offset)).data
 
+    def scan(self, offsets):
+        """The values at these offsets, which ascend, fetched through a pull consumer."""
+        from nats.js import api
+        consumer = self._run(self._js.pull_subscribe(TOPIC, config=api.ConsumerConfig(ack_policy=api.AckPolicy.NONE)))
+        found = {}
+        try:
+            for offset in offsets:
+                while offset not in found:
+                    for message in self._run(consumer.fetch(500, timeout=10)):
+                        found[message.metadata.sequence.stream] = message.data
+                yield found.pop(offset)
+        finally:
+            self._run(consumer.unsubscribe())
+
     def close(self):
         self._run(self._nc.close())
         self._loop.call_soon_threadsafe(self._loop.stop)
@@ -252,6 +266,19 @@ class Redis:
         if len(rows) != 1:
             raise LookupError(f"stream id {unpack_id(offset)}: {len(rows)} entries")
         return rows[0][1][b"d"]
+
+    def scan(self, offsets):
+        """The values at these offsets, which ascend and are the whole stream from the first, 500 to an XRANGE."""
+        start, wanted = unpack_id(offsets[0]), iter(offsets)
+        while rows := self._r.xrange(TOPIC, start, "+", count=500):
+            for stream_id, fields in rows:
+                offset = next(wanted, None)
+                if offset != pack_id(stream_id):
+                    raise LookupError(f"stream id {unpack_id(pack_id(stream_id))} is not the one expected")
+                yield fields[b"d"]
+            start = "(" + unpack_id(pack_id(rows[-1][0]))
+        if next(wanted, None) is not None:
+            raise LookupError("the stream ended early")
 
     def close(self):
         self._r.close()
