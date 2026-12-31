@@ -38,8 +38,9 @@ def wait_port(addr, process):
 
 
 def restart_command(engine, directory):
-    if engine == "kafka":
-        return [str(Path(os.environ["BENCH_KAFKA_HOME"]) / "bin/kafka-server-start.sh"),
+    if engine == "kafka":  # with the environment the server driver starts it under; env execs, so the pid is kept
+        return ["env", f"JAVA_HOME={os.environ['BENCH_JAVA_HOME']}", "KAFKA_HEAP_OPTS=-Xms1g -Xmx1g",
+                f"LOG_DIR={directory / 'logs'}", str(Path(os.environ["BENCH_KAFKA_HOME"]) / "bin/kafka-server-start.sh"),
                 str(directory / "server.properties")]
     conf = str(directory / "server.conf")
     return ([os.environ["BENCH_NATS_SERVER"], "-c", conf] if engine == "nats"
