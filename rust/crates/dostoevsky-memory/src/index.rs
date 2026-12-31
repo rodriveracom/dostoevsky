@@ -22,6 +22,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 const INDEX_REL: &str = ".dostoevsky-memory/index";
@@ -913,8 +915,10 @@ fn decode_tags(bytes: &[u8]) -> Option<BTreeMap<String, Vec<u32>>> {
     c.finished().then_some(map)
 }
 
-fn read_all_postings(index_dir: &Path, dict: &[DictEntry]) -> Option<PostingsMap> {
-    let raw = fs::read(index_dir.join(POSTINGS_FILE)).ok()?;
+fn read_all_postings(file: &mut File, dict: &[DictEntry]) -> Option<PostingsMap> {
+    let mut raw = Vec::new();
+    file.seek(SeekFrom::Start(0)).ok()?;
+    file.read_to_end(&mut raw).ok()?;
     if raw.len() < 8 || &raw[..8] != POSTINGS_MAGIC {
         return None;
     }
@@ -972,7 +976,10 @@ fn list_segment_logs(store_dir: &Path) -> std::io::Result<Vec<(String, PathBuf)>
 }
 
 fn sha256_prefix(path: &Path, limit: u64) -> std::io::Result<[u8; 32]> {
-    let mut file = File::open(path)?;
+    sha256_reader(&mut File::open(path)?, limit)
+}
+
+fn sha256_reader(file: &mut File, limit: u64) -> std::io::Result<[u8; 32]> {
     let mut hasher = sha256::Hasher::new();
     let mut remaining = limit;
     let mut buf = [0u8; 64 * 1024];
@@ -1083,8 +1090,10 @@ fn write_index_dir(store_dir: &Path, built: &BuiltIndex) -> std::io::Result<u64>
     let parent = target.parent().expect("index dir has parent");
     goos::mkdir_all(parent)?;
 
-    let pid = std::process::id();
-    let stage = parent.join(format!("index.staging-{pid}"));
+    // Readers on other threads share the process ID, so each write needs its own names.
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let unique = format!("{}-{}", std::process::id(), SEQUENCE.fetch_add(1, Ordering::Relaxed));
+    let stage = parent.join(format!("index.staging-{unique}"));
     if stage.exists() {
         goos::remove_all(&stage)?;
     }
@@ -1130,7 +1139,10 @@ fn write_index_dir(store_dir: &Path, built: &BuiltIndex) -> std::io::Result<u64>
         }
     };
 
-    let backup = parent.join(format!("index.old-{pid}"));
+    // One swap at a time: two threads moving the old index aside would fail each other.
+    static SWAP: Mutex<()> = Mutex::new(());
+    let _swap = SWAP.lock().unwrap_or_else(PoisonError::into_inner);
+    let backup = parent.join(format!("index.old-{unique}"));
     if backup.exists() {
         let _ = goos::remove_all(&backup);
     }
@@ -1174,19 +1186,26 @@ fn read_anchor(node: &Node, offset: i64) -> Result<Option<Anchor>> {
     }))
 }
 
+/// One verified copy of the index. Another reader can replace `index/` at any time, so
+/// nothing here is reopened by path: a second read could belong to a newer index.
+struct Generation {
+    catalog: CatalogData,
+    dict: Vec<DictEntry>,
+    postings: File,
+    state: Vec<u8>,
+    tags: Vec<u8>,
+}
+
 enum LoadedState {
-    Current(CatalogData, Vec<DictEntry>),
-    Behind(CatalogData, Vec<DictEntry>),
+    Current(Generation),
+    Behind(Generation),
     Invalid,
 }
 
-/// Verify the complete file set in bounded chunks before using any hints.
-fn verified_manifest(store_dir: &Path) -> Option<String> {
+/// The snapshot token and file hashes in `MANIFEST`, if `index/` holds exactly those files.
+fn read_manifest(store_dir: &Path) -> Option<(String, BTreeMap<String, String>)> {
     let dir = index_dir_path(store_dir);
-    let manifest_raw = match fs::read_to_string(dir.join(MANIFEST_FILE)) {
-        Ok(s) => s,
-        Err(_) => return None,
-    };
+    let manifest_raw = fs::read_to_string(dir.join(MANIFEST_FILE)).ok()?;
     let mut lines = manifest_raw.lines();
     if lines.next() != Some("format 1") {
         return None;
@@ -1204,11 +1223,7 @@ fn verified_manifest(store_dir: &Path) -> Option<String> {
 
     // Verify exact set of files in index/ matches MANIFEST.
     let mut actual_names = BTreeSet::new();
-    let entries = match goos::read_dir(&dir) {
-        Ok(list) => list,
-        Err(_) => return None,
-    };
-    for entry in entries {
+    for entry in goos::read_dir(&dir).ok()? {
         let name = entry.name.to_str().map(str::to_owned)?;
         if name == MANIFEST_FILE {
             continue;
@@ -1221,34 +1236,69 @@ fn verified_manifest(store_dir: &Path) -> Option<String> {
     if actual_names.len() != expected.len() || !expected.keys().all(|k| actual_names.contains(k)) {
         return None;
     }
+    Some((manifest_token.to_owned(), expected))
+}
+
+/// Verify the complete file set in bounded chunks. The caller must detect a replaced file itself.
+fn verified_manifest(store_dir: &Path) -> Option<String> {
+    let dir = index_dir_path(store_dir);
+    let (token, expected) = read_manifest(store_dir)?;
     for (name, want_hex) in &expected {
         let path = dir.join(name);
-        let Ok(digest) = sha256_prefix(&path, fs::metadata(&path).ok()?.len()) else {
+        let digest = sha256_prefix(&path, fs::metadata(&path).ok()?.len()).ok()?;
+        if sha256::hex(&digest) != *want_hex {
             return None;
+        }
+    }
+    Some(token)
+}
+
+/// Read the files `MANIFEST` lists and check each SHA-256 against what was actually read.
+fn read_generation(store_dir: &Path) -> Option<Generation> {
+    let dir = index_dir_path(store_dir);
+    let (manifest_token, expected) = read_manifest(store_dir)?;
+
+    let mut contents = BTreeMap::<&str, Vec<u8>>::new();
+    let mut postings = None;
+    for (name, want_hex) in &expected {
+        let path = dir.join(name);
+        let digest = if name == POSTINGS_FILE {
+            // Posting lists are read on demand, so keep the verified file open.
+            let mut file = File::open(&path).ok()?;
+            let len = file.metadata().ok()?.len();
+            let digest = sha256_reader(&mut file, len).ok()?;
+            postings = Some(file);
+            digest
+        } else {
+            let bytes = fs::read(&path).ok()?;
+            let digest = sha256::digest(&bytes);
+            contents.insert(name.as_str(), bytes);
+            digest
         };
         if sha256::hex(&digest) != *want_hex {
             return None;
         }
     }
 
-    Some(manifest_token.to_owned())
+    let catalog = decode_catalog(&contents.remove(CATALOG_FILE)?)?;
+    if catalog.token() != manifest_token {
+        return None;
+    }
+    Some(Generation {
+        catalog,
+        dict: decode_dict(&contents.remove(DICT_FILE)?)?,
+        postings: postings?,
+        state: contents.remove(STATE_FILE)?,
+        tags: contents.remove(TAGS_FILE)?,
+    })
 }
 
 /// Verify `MANIFEST` and every file's SHA-256, then check anchors against `node`.
 fn load_verified_index(node: &Node, store_dir: &Path) -> Result<LoadedState> {
-    let dir = index_dir_path(store_dir);
-    let Some(manifest_token) = verified_manifest(store_dir) else {
+    let Some(generation) = read_generation(store_dir) else {
         return Ok(LoadedState::Invalid);
     };
-    let Some(catalog) = fs::read(dir.join(CATALOG_FILE)).ok().and_then(|b| decode_catalog(&b)) else {
-        return Ok(LoadedState::Invalid);
-    };
-    if catalog.token() != manifest_token {
-        return Ok(LoadedState::Invalid);
-    }
-    let Some(dict) = fs::read(dir.join(DICT_FILE)).ok().and_then(|b| decode_dict(&b)) else {
-        return Ok(LoadedState::Invalid);
-    };
+    let catalog = &generation.catalog;
 
     // Verify every pinned segment's prefix bytes and first/last anchors to reject diverged or foreign stores.
     if catalog.snapshot_count > 0 {
@@ -1266,8 +1316,8 @@ fn load_verified_index(node: &Node, store_dir: &Path) -> Result<LoadedState> {
     let partition = Partition::new(TOPIC, 0);
     let context = Context::background();
     match node.read(&context, &partition, catalog.snapshot_count as i64, false) {
-        Ok(_) => Ok(LoadedState::Behind(catalog, dict)),
-        Err(e) if e.is(Kind::Empty) => Ok(LoadedState::Current(catalog, dict)),
+        Ok(_) => Ok(LoadedState::Behind(generation)),
+        Err(e) if e.is(Kind::Empty) => Ok(LoadedState::Current(generation)),
         Err(e) => Err(e),
     }
 }
@@ -1388,20 +1438,15 @@ fn build_full_index(node: &Node, store_dir: &Path) -> Result<BuiltIndex> {
 }
 
 /// Catch up an existing index from `catalog.snapshot_count` to the end of the log without rescanning `0..N`.
-fn catch_up_index(
-    node: &Node,
-    store_dir: &Path,
-    old_catalog: CatalogData,
-    old_dict: &[DictEntry],
-) -> Result<Option<BuiltIndex>> {
-    let dir = index_dir_path(store_dir);
-    let Some(old_postings) = read_all_postings(&dir, old_dict) else {
+fn catch_up_index(node: &Node, store_dir: &Path, mut old: Generation) -> Result<Option<BuiltIndex>> {
+    let Some(old_postings) = read_all_postings(&mut old.postings, &old.dict) else {
         return Ok(None);
     };
-    let Some(mut state) = fs::read(dir.join(STATE_FILE)).ok().and_then(|b| decode_state(&b)) else {
+    let Some(mut state) = decode_state(&old.state) else {
         return Ok(None);
     };
 
+    let old_catalog = old.catalog;
     let mut snapshot = Snapshot {
         count: old_catalog.snapshot_count,
         chain: old_catalog.snapshot_chain,
@@ -2068,28 +2113,23 @@ fn query_in_memory(
 }
 
 fn query_on_disk(
-    store_dir: &Path,
-    catalog: &CatalogData,
-    dict: &[DictEntry],
+    generation: &mut Generation,
     query: &ParsedQuery,
     key_prefix: &str,
     limit: usize,
     opts: SearchOptions,
 ) -> std::io::Result<SearchResult> {
-    let dir = index_dir_path(store_dir);
     let live_mask = if opts.live_only {
-        let state_bytes = fs::read(dir.join(STATE_FILE))?;
-        let state = decode_state(&state_bytes)
+        let state = decode_state(&generation.state)
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid state index"))?;
-        Some(build_live_mask(&catalog.entries, &state))
+        Some(build_live_mask(&generation.catalog.entries, &state))
     } else {
         None
     };
-    let mut post_file = File::open(dir.join(POSTINGS_FILE))?;
     query_on_disk_file(
-        &mut post_file,
-        catalog,
-        dict,
+        &mut generation.postings,
+        &generation.catalog,
+        &generation.dict,
         query,
         key_prefix,
         limit,
@@ -2434,9 +2474,10 @@ pub fn search_with_options(
 
     if let Some(pin) = pin {
         // If a verified index on disk already matches the requested snapshot, use it.
-        if let LoadedState::Current(catalog, dict) = load_verified_index(node, store_dir)? {
+        if let LoadedState::Current(mut generation) = load_verified_index(node, store_dir)? {
+            let catalog = &generation.catalog;
             if catalog.snapshot_count == pin.count && sha256::hex(&catalog.snapshot_chain) == pin.hash {
-                if let Ok(result) = query_on_disk(store_dir, &catalog, &dict, &query, key_prefix, limit, opts) {
+                if let Ok(result) = query_on_disk(&mut generation, &query, key_prefix, limit, opts) {
                     return Ok(result);
                 }
             }
@@ -2445,8 +2486,8 @@ pub fn search_with_options(
     }
 
     match load_verified_index(node, store_dir)? {
-        LoadedState::Current(catalog, dict) => {
-            if let Ok(result) = query_on_disk(store_dir, &catalog, &dict, &query, key_prefix, limit, opts) {
+        LoadedState::Current(mut generation) => {
+            if let Ok(result) = query_on_disk(&mut generation, &query, key_prefix, limit, opts) {
                 return Ok(result);
             }
             let built = build_full_index(node, store_dir)?;
@@ -2456,8 +2497,8 @@ pub fn search_with_options(
             };
             Ok(query_in_memory(&built, &query, key_prefix, limit, opts, warnings))
         }
-        LoadedState::Behind(old_catalog, old_dict) => {
-            let built = match catch_up_index(node, store_dir, old_catalog, &old_dict)? {
+        LoadedState::Behind(old) => {
+            let built = match catch_up_index(node, store_dir, old)? {
                 Some(b) => b,
                 None => build_full_index(node, store_dir)?,
             };
@@ -2685,10 +2726,11 @@ impl IndexReader {
             }
             let before = self.read_disk_stamps();
             self.verifications += 1;
-            if let LoadedState::Current(catalog, dict) = load_verified_index(node, &self.store_dir)? {
+            if let LoadedState::Current(generation) = load_verified_index(node, &self.store_dir)? {
+                let catalog = &generation.catalog;
                 let matches_pin =
                     catalog.snapshot_count == pin.count && sha256::hex(&catalog.snapshot_chain) == pin.hash;
-                self.capture_verified_cache(before, catalog, dict);
+                self.capture_verified_cache(before, generation);
                 if matches_pin {
                     if let Some(cached) = self.cached.as_mut() {
                         let (mask, stats) = if opts.live_only {
@@ -2746,8 +2788,8 @@ impl IndexReader {
         ensure_segment_filters(&self.store_dir);
 
         match load_verified_index(node, &self.store_dir)? {
-            LoadedState::Current(catalog, dict) => {
-                self.capture_verified_cache(before, catalog, dict);
+            LoadedState::Current(generation) => {
+                self.capture_verified_cache(before, generation);
                 if let Some(cached) = self.cached.as_mut() {
                     let (mask, stats) = if opts.live_only {
                         (Some(cached.live_mask.as_slice()), Some(cached.live_stats))
@@ -2771,8 +2813,8 @@ impl IndexReader {
                 self.cached = None;
                 self.rebuild_and_query(node, &query, key_prefix, limit, opts)
             }
-            LoadedState::Behind(old_catalog, old_dict) => {
-                let built = match catch_up_index(node, &self.store_dir, old_catalog, &old_dict)? {
+            LoadedState::Behind(old) => {
+                let built = match catch_up_index(node, &self.store_dir, old)? {
                     Some(b) => b,
                     None => build_full_index(node, &self.store_dir)?,
                 };
@@ -2968,13 +3010,15 @@ impl IndexReader {
         }
     }
 
-    fn capture_verified_cache(&mut self, before: Option<DiskStamps>, catalog: CatalogData, dict: Vec<DictEntry>) {
+    fn capture_verified_cache(&mut self, before: Option<DiskStamps>, generation: Generation) {
         let Some(before) = before else {
             self.cached = None;
             return;
         };
-        let state_path = index_dir_path(&self.store_dir).join(STATE_FILE);
-        let Some(state) = fs::read(state_path).ok().and_then(|b| decode_state(&b)) else {
+        let Generation {
+            catalog, dict, state, ..
+        } = generation;
+        let Some(state) = decode_state(&state) else {
             self.cached = None;
             return;
         };
@@ -3035,8 +3079,8 @@ impl IndexReader {
         let warnings = match write_index_dir(&self.store_dir, &built) {
             Ok(_) => {
                 let before = self.read_disk_stamps();
-                if let Ok(LoadedState::Current(catalog, dict)) = load_verified_index(node, &self.store_dir) {
-                    self.capture_verified_cache(before, catalog, dict);
+                if let Ok(LoadedState::Current(generation)) = load_verified_index(node, &self.store_dir) {
+                    self.capture_verified_cache(before, generation);
                 }
                 Vec::new()
             }
@@ -3064,12 +3108,9 @@ pub fn reindex(node: &Node, store_dir: &Path) -> Result<ReindexStats> {
 
 pub(crate) fn sync_state_index(node: &Node, store_dir: &Path) -> Result<(String, StateIndex, Vec<&'static str>)> {
     match load_verified_index(node, store_dir)? {
-        LoadedState::Current(catalog, _) => {
-            if let Some(state) = fs::read(index_dir_path(store_dir).join(STATE_FILE))
-                .ok()
-                .and_then(|b| decode_state(&b))
-            {
-                return Ok((catalog.token(), state, Vec::new()));
+        LoadedState::Current(generation) => {
+            if let Some(state) = decode_state(&generation.state) {
+                return Ok((generation.catalog.token(), state, Vec::new()));
             }
             let built = build_full_index(node, store_dir)?;
             let warnings = match write_index_dir(store_dir, &built) {
@@ -3078,8 +3119,8 @@ pub(crate) fn sync_state_index(node: &Node, store_dir: &Path) -> Result<(String,
             };
             Ok((built.catalog.token(), built.state, warnings))
         }
-        LoadedState::Behind(old_catalog, old_dict) => {
-            let built = match catch_up_index(node, store_dir, old_catalog, &old_dict)? {
+        LoadedState::Behind(old) => {
+            let built = match catch_up_index(node, store_dir, old)? {
                 Some(b) => b,
                 None => build_full_index(node, store_dir)?,
             };
@@ -3102,12 +3143,9 @@ pub(crate) fn sync_state_index(node: &Node, store_dir: &Path) -> Result<(String,
 
 fn sync_catalog_and_tags(node: &Node, store_dir: &Path) -> Result<(CatalogData, TagIndex, Vec<&'static str>)> {
     match load_verified_index(node, store_dir)? {
-        LoadedState::Current(catalog, _) => {
-            if let Some(tags) = fs::read(index_dir_path(store_dir).join(TAGS_FILE))
-                .ok()
-                .and_then(|b| decode_tags(&b))
-            {
-                return Ok((catalog, tags, Vec::new()));
+        LoadedState::Current(generation) => {
+            if let Some(tags) = decode_tags(&generation.tags) {
+                return Ok((generation.catalog, tags, Vec::new()));
             }
             let built = build_full_index(node, store_dir)?;
             let warnings = match write_index_dir(store_dir, &built) {
@@ -3116,8 +3154,8 @@ fn sync_catalog_and_tags(node: &Node, store_dir: &Path) -> Result<(CatalogData, 
             };
             Ok((built.catalog, built.tags, warnings))
         }
-        LoadedState::Behind(old_catalog, old_dict) => {
-            let built = match catch_up_index(node, store_dir, old_catalog, &old_dict)? {
+        LoadedState::Behind(old) => {
+            let built = match catch_up_index(node, store_dir, old)? {
                 Some(b) => b,
                 None => build_full_index(node, store_dir)?,
             };
@@ -3272,7 +3310,7 @@ pub(crate) fn catalog_view_indexed<T>(
 ) -> Result<(CatalogView<T>, Vec<&'static str>)> {
     let synced_catalog = if let Some(pin) = pin {
         match load_verified_index(node, store_dir)? {
-            LoadedState::Current(catalog, _)
+            LoadedState::Current(Generation { catalog, .. })
                 if catalog.snapshot_count == pin.count && sha256::hex(&catalog.snapshot_chain) == pin.hash =>
             {
                 Some((catalog, Vec::new()))
@@ -3281,9 +3319,9 @@ pub(crate) fn catalog_view_indexed<T>(
         }
     } else {
         match load_verified_index(node, store_dir)? {
-            LoadedState::Current(catalog, _) => Some((catalog, Vec::new())),
-            LoadedState::Behind(old_catalog, old_dict) => {
-                let built = match catch_up_index(node, store_dir, old_catalog, &old_dict)? {
+            LoadedState::Current(generation) => Some((generation.catalog, Vec::new())),
+            LoadedState::Behind(old) => {
+                let built = match catch_up_index(node, store_dir, old)? {
                     Some(b) => b,
                     None => build_full_index(node, store_dir)?,
                 };
@@ -3391,6 +3429,56 @@ mod tests {
         ));
         dostoevsky_core::goos::mkdir_all(&base).unwrap();
         base
+    }
+
+    #[test]
+    fn catch_up_does_not_mix_two_index_generations() {
+        let dir = temp_store_dir("mixed-generations");
+        let store = dir.join("store");
+        let node = crate::open(&store).unwrap();
+        put_doc(&node, "p/s/k2", b"beta");
+        put_doc(&node, "p/s/k3", b"gamma");
+        reindex(&node, &store).unwrap();
+        put_doc(&node, "p/s/k4", b"delta");
+
+        // One reader loads the index, then another publishes a newer one before the catch-up.
+        let LoadedState::Behind(old) = load_verified_index(&node, &store).unwrap() else {
+            panic!("index should be behind the log");
+        };
+        // Its term sorts first and its key last, so the older offsets now point at other lists.
+        put_doc(&node, "p/s/k5", b"alpha");
+        reindex(&node, &store).unwrap();
+        let built = catch_up_index(&node, &store, old).unwrap().unwrap();
+        write_index_dir(&store, &built).unwrap();
+
+        for (term, key) in [
+            ("alpha", "p/s/k5"),
+            ("beta", "p/s/k2"),
+            ("gamma", "p/s/k3"),
+            ("delta", "p/s/k4"),
+        ] {
+            let found = search(&node, &store, &[term], None, "", 10).unwrap();
+            let keys: Vec<&str> = found.results.iter().map(|hit| hit.key.as_str()).collect();
+            assert_eq!(keys, [key], "{term}");
+        }
+        // The same holds for a query that loaded the index just before it was replaced.
+        let LoadedState::Current(mut loaded) = load_verified_index(&node, &store).unwrap() else {
+            panic!("index should be current");
+        };
+        put_doc(&node, "p/s/k0", b"zeta");
+        reindex(&node, &store).unwrap();
+        let query = ParsedQuery {
+            terms: vec!["beta".into()],
+            groups: Vec::new(),
+        };
+        let opts = SearchOptions {
+            rank: RankMode::Exact,
+            live_only: false,
+        };
+        let found = query_on_disk(&mut loaded, &query, "", 10, opts).unwrap();
+        let keys: Vec<&str> = found.results.iter().map(|hit| hit.key.as_str()).collect();
+        assert_eq!(keys, ["p/s/k2"]);
+        node.close().unwrap();
     }
 
     #[test]
