@@ -101,7 +101,7 @@ impl Live {
         Ok(self.count)
     }
     pub(super) fn search(&self, ctx: &Context, raw: &[&str], prefix: &str, k: usize) -> Result<LivePage> {
-        let terms = parse_query_terms(raw)?;
+        let terms = parse_ascii_query_terms(raw)?;
         if terms.len() > 64 {
             return Err(limit());
         }
@@ -190,7 +190,7 @@ fn apply(tx: &Transaction<'_>, r: &Record, n: &mut usize) -> Result<()> {
         .prepare_cached("INSERT OR IGNORE INTO posting VALUES(?,?)")
         .map_err(sql)?;
     let mut status = Ok(());
-    tokenize(body, |term| {
+    tokenize_ascii(body, |term| {
         if status.is_ok() {
             status = insert.execute(params![term, r.offset]).map(|_| ()).map_err(sql)
         }

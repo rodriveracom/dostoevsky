@@ -367,7 +367,7 @@ impl LiveCut {
     /// Exact conjunction on a pinned view, including ties in lexical order.
     pub fn search(&self, ctx: &Context, raw: &[&str], prefix: &str, k: usize) -> Result<LivePage> {
         ctx.err()?;
-        let terms = parse_query_terms(raw)?;
+        let terms = parse_ascii_query_terms(raw)?;
         if terms.len() > 64 {
             return Err(limit());
         }

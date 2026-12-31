@@ -232,7 +232,7 @@ impl Projection {
     }
     /// Exact AND search after incremental refresh. Reads never scan dead postings.
     pub fn search(&mut self, ctx: &Context, raw: &[&str], prefix: &str, k: usize) -> Result<LivePage> {
-        let terms = parse_query_terms(raw)?;
+        let terms = parse_ascii_query_terms(raw)?;
         if terms.len() > 64 {
             return Err(limit());
         }

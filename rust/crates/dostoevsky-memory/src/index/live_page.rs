@@ -58,6 +58,7 @@ impl<'a> LiveReader<'a> {
             view.check(self.node)?;
             return view.search(ctx, raw_terms, key_prefix, limit);
         }
+        // This branch reads the `mem search` index, so it splits and folds as that index does.
         let terms = parse_query_terms(raw_terms)?;
         if terms.len() > 64 {
             return Err(dostoevsky_core::node::limit());
@@ -123,9 +124,9 @@ impl<'a> LiveReader<'a> {
                     continue;
                 }
                 let mut found = 0u64;
-                tokenize_raw(bytes, |raw| {
+                tokenize(bytes, |token| {
                     for (i, t) in terms.iter().enumerate() {
-                        if raw.eq_ignore_ascii_case(t.as_bytes()) {
+                        if token == t.as_bytes() {
                             found |= 1u64 << i;
                         }
                     }

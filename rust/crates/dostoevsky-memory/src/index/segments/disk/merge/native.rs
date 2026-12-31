@@ -546,7 +546,7 @@ impl Native {
         prefix: &str,
         k: usize,
     ) -> Result<LivePage> {
-        let terms = parse_query_terms(raw)?;
+        let terms = parse_ascii_query_terms(raw)?;
         if terms.len() > 64 {
             return Err(limit());
         }

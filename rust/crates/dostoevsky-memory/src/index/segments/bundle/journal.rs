@@ -247,7 +247,7 @@ pub(super) fn replay(
     Err(bad())
 }
 pub(super) fn history_before(a: &Arc<Archive>, q: &[&str], k: usize, cut: u64) -> Result<LivePage> {
-    let terms = parse_query_terms(q)?;
+    let terms = parse_ascii_query_terms(q)?;
     if terms.len() > 64 {
         return Err(limit());
     }

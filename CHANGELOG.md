@@ -6,6 +6,10 @@ Dostoevsky is an MIT-licensed Rust engine for durable messaging and stream proce
 
 ## Unreleased
 
+### Fixed
+
+- **`mem search` ignores case in non-ASCII text** (`ÉCOLE` finds `école`, `STRASSE` finds `Straße`) and splits on `¿ ¡ « »` and CJK and fullwidth punctuation. The index is rebuilt from the log on first use. To ship after 0.6.0.
+
 ### Removed
 
 - **Breaking: the separate server and tool programs.** `dostoevsky-server`, `dostoevsky-gateway`, `dost-storage` and `dost-repair` are no longer built; use `dostoevsky serve`, `gateway`, `storage` and `repair`, with the same flags.
