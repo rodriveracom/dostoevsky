@@ -28,6 +28,7 @@ Dostoevsky is an MIT-licensed Rust engine for durable messaging and stream proce
 
 ### Fixed
 
+- **A store below a directory you may pass through but not list opens again.** Opening a log syncs the directories above it and passes over one it could not have written. That pass never happened: the error it examined had lost the system's error number, so the open failed with `permission denied`.
 - Damage at the start of a compartment WAL is refused as `CorruptWalHeader`, whatever the number of records.
 - A cursor from another compartment or an older generation is refused, as `D0_SCOPE` or `D0_CURSOR_STALE`.
 - Compartment recovery checks document frames before adopting them, and refuses one it could not open afterwards.

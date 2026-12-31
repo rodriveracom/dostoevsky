@@ -146,7 +146,6 @@ mod sys {
     pub const W_OK: i32 = 2;
     pub const EPERM: i32 = 1;
     pub const EACCES: i32 = 13;
-    pub const EROFS: i32 = 30;
 }
 
 /// An exclusive advisory lock that does not wait. Go's `syscall.Flock(fd, LOCK_EX|LOCK_NB)`.
@@ -241,7 +240,8 @@ fn parent_of(p: &Path) -> Option<&Path> {
 /// Whether the failure to sync `dir` can be passed over: this user cannot create entries in it, so no earlier
 /// start of this program left one unsynced. Go's `cannotHaveCreated`.
 fn cannot_have_created(dir: &Path, err: &io::Error) -> bool {
-    if err.raw_os_error() == Some(sys::EROFS) {
+    // By kind, not by number: `errors::named` keeps the kind of the system's error and drops its number.
+    if err.kind() == io::ErrorKind::ReadOnlyFilesystem {
         return true;
     }
     // access(2) answers for the real identity, not the one that opens files.
@@ -259,7 +259,7 @@ fn cannot_have_created(dir: &Path, err: &io::Error) -> bool {
             io::Error::last_os_error().raw_os_error(),
             Some(sys::EACCES | sys::EPERM)
         );
-    matches!(err.raw_os_error(), Some(sys::EACCES | sys::EPERM)) && denied
+    err.kind() == io::ErrorKind::PermissionDenied && denied
 }
 
 /// Creates `dir` and any missing parents, then syncs every directory above `dir` on the same file system, so
