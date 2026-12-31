@@ -75,6 +75,10 @@ fn checks(client: &NativeClient, topic: &str) {
         .unwrap()
         .is_none());
     assert_eq!(code(client.read(topic, 7, 0, NOW)), "invalid");
+    assert_eq!(client.read_batch(topic, 0, 0, 10, NOW).unwrap().len(), 1);
+    assert!(client.read_batch(topic, 0, 1, 10, NOW).unwrap().is_empty());
+    assert_eq!(code(client.read_batch(topic, 0, 0, 0, NOW)), "invalid");
+    assert_eq!(code(client.read_batch(topic, 0, 0, 1001, NOW)), "limit");
 
     // A waiting read does not hold up a publish on the same client.
     std::thread::scope(|scope| {
@@ -83,6 +87,14 @@ fn checks(client: &NativeClient, topic: &str) {
         client.publish(topic, b"two", "", "").unwrap();
         assert_eq!(waiting.join().unwrap().unwrap().unwrap().value, b"two");
     });
+
+    for n in 2..80u8 {
+        client.publish(topic, &[n], "", "").unwrap();
+    }
+    let batch = client.read_batch(topic, 0, 0, 1000, NOW).unwrap();
+    let offsets: Vec<_> = batch.iter().map(|r| r.receipt.offset).collect();
+    assert_eq!(offsets, (0..80).collect::<Vec<_>>());
+    assert_eq!(client.read_batch(topic, 0, 5, 40, NOW).unwrap().len(), 40);
 
     assert_eq!(client.position(topic, 0, "g").unwrap().next, 0);
     client.commit(topic, 0, "g", 0, b"state").unwrap();

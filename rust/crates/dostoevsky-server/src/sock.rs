@@ -393,6 +393,8 @@ impl Listener {
             Listener::Tcp(l) => {
                 let (s, _) = l.accept()?;
                 s.set_nonblocking(false)?;
+                // Or a reply to a pipelined request waits for the client's delayed ACK of the one before.
+                let _ = s.set_nodelay(true);
                 Ok(Sock::Tcp(s))
             }
             Listener::Unix(l) => {
@@ -1299,6 +1301,7 @@ pub(crate) mod tests {
         let Accepted::Sock(sock) = listener.accept_or(&stop).unwrap() else {
             panic!("stopped")
         };
+        assert!(matches!(&sock, Sock::Tcp(s) if s.nodelay().unwrap()));
         (&client).write_all(b"x").unwrap();
         let mut got = [0];
         sock.read_full_by(&mut got, Instant::now() + Duration::from_secs(5))

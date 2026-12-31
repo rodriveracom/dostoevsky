@@ -43,6 +43,10 @@ const MAX_IN_FLIGHT_BYTES: usize = 4 << 20;
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
 const REQUEST_TIME: Duration = Duration::from_secs(40);
 const CHUNK: usize = 65536;
+/// The most records one `read_batch` returns.
+pub const MAX_BATCH_RECORDS: usize = 1000;
+const BATCH_PIPELINE: usize = 32; // reads `read_batch` keeps unanswered
+const BATCH_BYTES: usize = 8 << 20; // `read_batch` adds and asks for no more once its values reach this
 const TICK: Duration = Duration::from_secs(1); // how often an idle connection checks deadlines
 const KEEP_BUFFER: usize = 2 * CHUNK; // a larger receive buffer is given back once empty
 
@@ -180,6 +184,11 @@ fn read_frame(topic: &str, partition: u16, offset: i64, wait: Duration) -> Resul
     out.extend_from_slice(&offset_bytes(offset)?);
     out.extend_from_slice(&(millis as u16).to_le_bytes());
     finish_frame(out)
+}
+
+/// How many offsets after `last` one step of `read_batch` asks for: none past the largest offset.
+fn next_reads(last: i64, wanted: usize) -> i64 {
+    (BATCH_PIPELINE.min(wanted) as i64).min(i64::MAX - last)
 }
 
 fn position_frame(topic: &str, partition: u16, group: &str) -> Result<Vec<u8>> {
@@ -926,6 +935,75 @@ impl NativeClient {
         }
     }
 
+    /// Up to `max_records` consecutive records from `offset`, in order. Empty if the end was
+    /// reached, after waiting at most `wait` for the first record; the others are not waited for.
+    ///
+    /// The reads are pipelined, one record each. Fewer records than asked for does not mean the
+    /// end: the batch also stops after the record that brings the values to 8 MiB, and before an
+    /// `expired` offset (the next call returns that error). Read again from the last offset plus one. Any other error before the
+    /// end is returned and no records are.
+    pub fn read_batch(
+        &self,
+        topic: &str,
+        partition: u16,
+        offset: i64,
+        max_records: usize,
+        wait: Duration,
+    ) -> Result<Vec<Record>> {
+        if max_records == 0 {
+            return Err(INVALID);
+        }
+        if max_records > MAX_BATCH_RECORDS {
+            return Err(LIMIT);
+        }
+        let Some(first) = self.read(topic, partition, offset, wait)? else {
+            return Ok(Vec::new());
+        };
+        let mut bytes = first.value.len();
+        let mut out = vec![first];
+        while out.len() < max_records && bytes < BATCH_BYTES {
+            let last = offset + (out.len() as i64 - 1);
+            let count = next_reads(last, max_records - out.len());
+            if count == 0 {
+                break;
+            }
+            let pending = (1..=count)
+                .map(|i| {
+                    let at = last + i;
+                    self.submit(read_frame(topic, partition, at, Duration::ZERO)?)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            // Every reply is taken, so that nothing of this batch is left unanswered.
+            let (mut ended, mut failed) = (false, None);
+            for reply in pending {
+                match reply.wait() {
+                    Ok(Reply::Read(Some(record))) if !ended && bytes < BATCH_BYTES => {
+                        bytes += record.value.len();
+                        out.push(record);
+                    }
+                    Ok(Reply::Read(Some(_))) if !ended => {} // full: the next call reads it
+                    Ok(Reply::Read(_)) | Err(NativeError::Api(410, _)) => ended = true,
+                    // It may not recur, so it cannot be left to the next call.
+                    Err(error @ NativeError::Api(..)) => {
+                        if !ended {
+                            failed = Some(error);
+                        }
+                        ended = true;
+                    }
+                    Err(error) => return Err(error),
+                    Ok(_) => return Err(PROTOCOL),
+                }
+            }
+            if let Some(error) = failed {
+                return Err(error);
+            }
+            if ended {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     pub fn position(&self, topic: &str, partition: u16, group: &str) -> Result<Position> {
         match self.call(position_frame(topic, partition, group)?)? {
             Reply::Position(position) => Ok(position),
@@ -986,6 +1064,14 @@ mod tests {
     }
 
     // The byte strings below are from contracts/v1/wire/vectors.json.
+    #[test]
+    fn a_batch_asks_for_no_offset_past_the_largest() {
+        assert_eq!(next_reads(0, 1000), 32);
+        assert_eq!(next_reads(0, 5), 5);
+        assert_eq!(next_reads(i64::MAX - 2, 5), 2);
+        assert_eq!(next_reads(i64::MAX, 5), 0);
+    }
+
     #[test]
     fn encodes_the_vectors() {
         assert_eq!(
@@ -1139,6 +1225,68 @@ mod tests {
     fn drain(conn: &mut TcpStream) {
         let mut sink = [0; 1024];
         while matches!(conn.read(&mut sink), Ok(n) if n > 0) {}
+    }
+
+    #[test]
+    fn a_batch_ends_before_an_expired_offset_and_returns_any_other_error() {
+        for (code, ends) in [(5, true), (8, false), (10, false)] {
+            let (address, server) = scripted(WELCOME, move |conn| {
+                for offset in 0..3u64 {
+                    let (_, id) = next_frame(conn);
+                    let reply = if offset == 1 {
+                        let mut out = frame(0xFF, 1);
+                        out.push(code);
+                        out
+                    } else {
+                        let mut out = frame(REPLY | READ, 24);
+                        out.push(1);
+                        out.extend_from_slice(&0u16.to_le_bytes());
+                        out.extend_from_slice(&offset.to_le_bytes());
+                        out.extend_from_slice(&[0; 12]); // time, key and id lengths
+                        out.push(b'v');
+                        out
+                    };
+                    conn.write_all(&with_id(finish_frame(reply).unwrap(), id))
+                        .unwrap();
+                }
+                drain(conn);
+            });
+            let client = NativeClient::connect(&address, TOKEN).unwrap();
+            let got = client.read_batch("t", 0, 0, 3, Duration::ZERO);
+            match got {
+                Ok(records) => {
+                    assert!(ends && records.len() == 1 && records[0].receipt.offset == 0)
+                }
+                Err(error) => assert!(!ends && Some(error) == failure(code)),
+            }
+            drop(client);
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_batch_of_large_records_stops_at_the_byte_limit() {
+        let (address, server) = scripted(WELCOME, |conn| {
+            // The first read alone, then one whole step of pipelined reads.
+            for offset in 0..1 + BATCH_PIPELINE as u64 {
+                let (_, id) = next_frame(conn);
+                let mut reply = frame(REPLY | READ, 23 + (1 << 20));
+                reply.push(1);
+                reply.extend_from_slice(&0u16.to_le_bytes());
+                reply.extend_from_slice(&offset.to_le_bytes());
+                reply.extend_from_slice(&[0; 12]); // time, key and id lengths
+                reply.resize(reply.len() + (1 << 20), b'v');
+                conn.write_all(&with_id(finish_frame(reply).unwrap(), id))
+                    .unwrap();
+            }
+            drain(conn);
+        });
+        let client = NativeClient::connect(&address, TOKEN).unwrap();
+        let got = client.read_batch("t", 0, 0, 100, Duration::ZERO).unwrap();
+        let offsets: Vec<_> = got.iter().map(|r| r.receipt.offset).collect();
+        assert_eq!(offsets, (0..8).collect::<Vec<_>>());
+        drop(client);
+        server.join().unwrap();
     }
 
     #[test]
