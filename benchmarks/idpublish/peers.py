@@ -95,7 +95,7 @@ def trial(engine, round_no, count):
             fields = dict(item.split("=", 1) for item in ready[1:])
             addr, token, pid = fields["addr"], fields["token"], int(fields["pid"])
             boot = memory(pid, "VmRSS")
-            directory, = Path(tmp).glob("embedded-serve-*")
+            directory, = Path(tmp).glob("bench-serve-*")
             cmd = ([os.fsdecode(a) for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
                    if engine == "native" else restart_command(engine, directory))
             if engine == "native" and "-segmented" not in cmd:
