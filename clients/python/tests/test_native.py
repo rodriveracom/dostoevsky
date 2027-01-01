@@ -311,7 +311,123 @@ class Sync(unittest.TestCase):
                 NativeClient((host, 8788), TOKEN)
 
 
+def log_of(count, value=b"v", refuse=None, code="expired"):
+    """Answers READ from a log of `count` records; offset `refuse` and later get ERROR `code`."""
+    def answer(fake, conn, kind, request_id, body):
+        n = 1 + body[0]
+        offset = struct.unpack_from("<Q", body, n + 2)[0]
+        if refuse is not None and offset >= refuse:
+            conn.sendall(frame(0xFF, request_id, bytes([next(k for k, v in _wire.CODES.items() if v[0] == code)])))
+        elif offset >= count:
+            conn.sendall(frame(0x82, request_id, b"\0"))
+        else:
+            conn.sendall(frame(0x82, request_id, struct.pack("<BHQqHH", 1, 0, offset, 0, 0, 0) + value))
+
+    return answer
+
+
+class Batch(unittest.TestCase):
+    def read(self, answer, *args):
+        fake = Fake(self, answer)
+        with NativeClient(fake.address, TOKEN) as c:
+            out = c.read_batch("events", 0, *args)
+            self.assertEqual(len(c._pending), 0)
+        return [r.offset for r in out]
+
+    def test_a_batch_is_the_consecutive_records_from_the_offset(self):
+        self.assertEqual(self.read(log_of(100), 3, 70), list(range(3, 73)))
+        self.assertEqual(self.read(log_of(40), 3, 70), list(range(3, 40)))
+        self.assertEqual(self.read(log_of(40), 40, 70), [])
+
+    def test_a_batch_stops_at_the_largest_offset(self):
+        top = (1 << 63) - 1
+        fake = Fake(self, log_of(1 << 63))
+        with NativeClient(fake.address, TOKEN) as c:
+            for start in (top - 2, top):
+                self.assertEqual([r.offset for r in c.read_batch("events", 0, start, 10)], list(range(start, top + 1)))
+
+    def test_a_refused_offset_ends_the_batch_and_is_raised_when_asked_for_first(self):
+        self.assertEqual(self.read(log_of(100, refuse=5), 0, 70), [0, 1, 2, 3, 4])
+        with self.assertRaisesRegex(ClientError, "expired"):
+            self.read(log_of(100, refuse=5), 5, 70)
+
+    def test_an_error_that_may_not_recur_is_raised(self):
+        for code in ("timeout", "storage_failure"):
+            with self.assertRaisesRegex(ClientError, code):
+                self.read(log_of(100, refuse=5, code=code), 0, 70)
+
+    def test_a_batch_of_large_records_stops_growing(self):
+        answer = log_of(100, value=bytes(1 << 20))
+        self.assertEqual(self.read(answer, 0, 100), list(range(8)))  # 8 MiB of values
+        self.assertEqual(self.read(answer, 8, 100), list(range(8, 16)))
+
+    def test_large_records_are_not_read_only_to_be_discarded(self):
+        fake = Fake(self, log_of(100, value=bytes(1 << 20)))
+        with NativeClient(fake.address, TOKEN) as c:
+            self.assertEqual(len(c.read_batch("events", 0, 0, 100)), 8)
+        self.assertEqual(len(fake.frames), 8)
+
+    def test_the_record_count_is_bounded(self):
+        fake = Fake(self)
+        with NativeClient(fake.address, TOKEN) as c:
+            for count, code in ((0, "invalid"), (1001, "limit")):
+                with self.assertRaisesRegex(ClientError, code):
+                    c.read_batch("events", 0, 0, count)
+        self.assertEqual(fake.frames, [])
+
+
 class Async(unittest.IsolatedAsyncioTestCase):
+    async def test_an_async_batch_of_large_records_stops_growing(self):
+        fake = Fake(self, log_of(100, value=bytes(1 << 20)))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN)
+        for start in (0, 8):
+            got = await c.read_batch("events", 0, start, 100)
+            self.assertEqual([r.offset for r in got], list(range(start, start + 8)))
+            self.assertEqual(sum(len(r.value) for r in got), 8 << 20)
+        await c.close()
+
+    async def test_an_async_batch_does_not_read_large_records_to_discard_them(self):
+        fake = Fake(self, log_of(100, value=bytes(1 << 20)))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN)
+        self.assertEqual(len(await c.read_batch("events", 0, 0, 100)), 8)
+        self.assertEqual(len(fake.frames), 8)
+        await c.close()
+
+    async def test_an_async_batch_stops_at_the_largest_offset(self):
+        top = (1 << 63) - 1
+        fake = Fake(self, log_of(1 << 63))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN)
+        self.assertEqual([r.offset for r in await c.read_batch("events", 0, top - 2, 10)], [top - 2, top - 1, top])
+        await c.close()
+
+    async def test_a_batch_stays_under_the_clients_own_ceiling(self):
+        fake = Fake(self, log_of(20, refuse=15))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN, max_requests=3)
+        self.assertEqual([r.offset for r in await c.read_batch("events", 0, 2, 50)], list(range(2, 15)))
+        await c.close()
+
+    async def test_an_async_error_that_may_not_recur_is_raised(self):
+        fake = Fake(self, log_of(100, refuse=5, code="storage_failure"))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN)
+        with self.assertRaisesRegex(ClientError, "storage_failure"):
+            await c.read_batch("events", 0, 0, 70)
+        await c.close()
+
+    async def test_the_clients_own_overload_is_not_a_short_batch(self):
+        fake = Fake(self, log_of(20))
+        c = await AsyncNativeClient.connect(fake.address, TOKEN)
+        read = c.read
+
+        async def full_after_the_first(topic, partition, offset, **kwargs):
+            if offset:
+                raise Overloaded()
+            return await read(topic, partition, offset, **kwargs)
+
+        c.read = full_after_the_first
+        with self.assertRaises(Overloaded):
+            await c.read_batch("events", 0, 0, 2)
+        await c.close()
+
     async def test_concurrent_publishes_share_the_connection(self):
         fake = Fake(self, reverse_three)
         async with await AsyncNativeClient.connect(fake.address, TOKEN) as c:

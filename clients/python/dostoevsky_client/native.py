@@ -30,6 +30,10 @@ _MAX_IN_FLIGHT_BYTES = 4 << 20
 _HANDSHAKE_SECONDS = 5.0
 _REQUEST_SECONDS = 40.0
 _CHUNK = 65536
+_MAX_OFFSET = (1 << 63) - 1
+MAX_BATCH_RECORDS = 1000  # the most records one read_batch returns
+_BATCH_PIPELINE = 32  # reads read_batch keeps unanswered
+_BATCH_BYTES = 8 << 20  # read_batch adds and asks for no more once its values reach this
 
 
 class ConnectionLost(ClientError):
@@ -38,6 +42,19 @@ class ConnectionLost(ClientError):
     def __init__(self, sent: bool):
         super().__init__(0, "connection_lost")
         self.sent = sent
+
+
+def _reads_left(records: int, size: int) -> int:
+    """How many more records of the mean size so far bring `size` to the byte bound, so that large ones are not
+    read only to be discarded."""
+    return ((_BATCH_BYTES - size) * records + size - 1) // size if size else _BATCH_PIPELINE
+
+
+def _batch_size(max_records: int) -> None:
+    if max_records < 1:
+        raise ClientError(400, "invalid")
+    if max_records > MAX_BATCH_RECORDS:
+        raise ClientError(413, "limit")
 
 
 class Overloaded(ClientError):
@@ -365,6 +382,44 @@ class NativeClient:
     def read(self, topic: str, partition: int, offset: int, *, wait_ms: int = 0) -> Record | None:
         return self._submit(_wire.READ, _build(_wire.read, topic, partition, offset, wait_ms)).result()
 
+    def read_batch(self, topic: str, partition: int, offset: int, max_records: int, *, wait_ms: int = 0) -> list[Record]:
+        """Up to `max_records` consecutive records from `offset`, in order. Empty if the end was reached, after waiting
+        at most `wait_ms` for the first record; the others are not waited for.
+
+        The reads are pipelined, one record each. Fewer records than asked for does not mean the end: the batch also
+        stops after the record that brings the values to 8 MiB, and before an `expired` offset (the next call raises that error). Read again from the
+        last offset plus one. Any other error before the end is raised and no records are returned."""
+        _batch_size(max_records)
+        first = self.read(topic, partition, offset, wait_ms=wait_ms)
+        if first is None:
+            return []
+        out, size = [first], len(first.value)
+        while len(out) < max_records and size < _BATCH_BYTES and offset + len(out) <= _MAX_OFFSET:
+            start = offset + len(out)
+            count = min(_BATCH_PIPELINE, max_records - len(out), _reads_left(len(out), size), _MAX_OFFSET - start + 1)
+            pending = [self._submit(_wire.READ, _build(_wire.read, topic, partition, at, 0))
+                       for at in range(start, start + count)]
+            ended, failed = False, None
+            for request in pending:  # every reply is taken, so that nothing of this batch is left unanswered
+                try:
+                    record = request.result()
+                except ConnectionLost:
+                    raise
+                except ClientError as error:
+                    if not ended and error.code != "expired":
+                        failed = error  # it may not recur, so it cannot be left to the next call
+                    ended = True
+                    continue
+                ended = ended or record is None
+                if not ended and size < _BATCH_BYTES:
+                    out.append(record)
+                    size += len(record.value)
+            if failed is not None:
+                raise failed
+            if ended:
+                break
+        return out
+
     def position(self, topic: str, partition: int, group: str) -> Position:
         return self._submit(_wire.POSITION, _build(_wire.position, topic, partition, group)).result()
 
@@ -571,6 +626,42 @@ class AsyncNativeClient:
 
     async def read(self, topic: str, partition: int, offset: int, *, wait_ms: int = 0) -> Record | None:
         return await self._call(_wire.READ, _build(_wire.read, topic, partition, offset, wait_ms))
+
+    async def read_batch(self, topic: str, partition: int, offset: int, max_records: int, *,
+                         wait_ms: int = 0) -> list[Record]:
+        """Up to `max_records` consecutive records from `offset`, in order. Empty if the end was reached, after waiting
+        at most `wait_ms` for the first record; the others are not waited for.
+
+        The reads are pipelined, one record each. Fewer records than asked for does not mean the end: the batch also
+        stops after the record that brings the values to 8 MiB, and before an `expired` offset (the next call raises that error). Read again from the
+        last offset plus one. Any other error before the end is raised and no records are returned. That includes `Overloaded`,
+        when this client's own ceiling leaves no room for a read."""
+        _batch_size(max_records)
+        first = await self.read(topic, partition, offset, wait_ms=wait_ms)
+        if first is None:
+            return []
+        out, size = [first], len(first.value)
+        while len(out) < max_records and size < _BATCH_BYTES and offset + len(out) <= _MAX_OFFSET:
+            start = offset + len(out)
+            room = max(self._max_requests - self._calls, 1)  # this client's own ceiling on unanswered calls
+            count = min(_BATCH_PIPELINE, max_records - len(out), _reads_left(len(out), size), room,
+                        _MAX_OFFSET - start + 1)
+            replies = await asyncio.gather(*(self.read(topic, partition, at) for at in range(start, start + count)),
+                                           return_exceptions=True)
+            ended = False
+            for record in replies:
+                if isinstance(record, BaseException) and (
+                        isinstance(record, (ConnectionLost, Overloaded)) or not isinstance(record, ClientError)):
+                    raise record
+                if not ended and isinstance(record, ClientError) and record.code != "expired":
+                    raise record  # it may not recur, so it cannot be left to the next call
+                ended = ended or record is None or isinstance(record, ClientError)
+                if not ended and size < _BATCH_BYTES:
+                    out.append(record)
+                    size += len(record.value)
+            if ended:
+                break
+        return out
 
     async def position(self, topic: str, partition: int, group: str) -> Position:
         return await self._call(_wire.POSITION, _build(_wire.position, topic, partition, group))
