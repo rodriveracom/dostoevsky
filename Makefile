@@ -9,10 +9,10 @@ VERSION := $(shell cat VERSION)
 help: ## List development, release and deployment commands
 	@awk 'BEGIN {FS=":.*## "} /^[a-z][a-z-]*:.*## / {printf "  %-18s %s\n", $$1, $$2}' Makefile
 
-verify-fast: public-docs terms release-tools-test ## The quick lane of the zeo workflow: the public tree, retired terms and the release tools
+verify-fast: public-docs terms release-tools-test release-suite-test ## The quick lane of the zeo workflow: the public tree, retired terms, the release tools and the benchmark runner
 release-tools-test: ## Test the version plan and the version stamp of the release workflow (standard library only)
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) .github/release/test_release.py
-verify: public-docs terms release-tools-test syncproof-test release-archive-test rust-install-test bench-serve-test rust-verify ## Run Rust and contract checks without Go
+verify: public-docs terms release-tools-test syncproof-test release-suite-test release-archive-test rust-install-test bench-serve-test rust-verify ## Run Rust and contract checks without Go
 rust-verify: rust-check contracts gateway-clients ## Check Rust and externally exercised engine, server and gateway
 public-docs: ## Keep the internal design directory out of the public tree
 	@test ! -e docs/design && test ! -L docs/design || { \
@@ -23,6 +23,12 @@ terms: ## Check retired terminology in documentation
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) scripts/retired_terms.py
 syncproof-test: ## Check the syscall trace reader
 	@cd benchmarks/syncproof && PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest -q test_sync_proof.py
+.PHONY: release-suite-test bench-release
+release-suite-test: ## Test the release benchmark runner (offline)
+	@cd benchmarks/release-suite && PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest -q test_release_suite.py
+	@cd benchmarks/memory-compare/dolphinbench && PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest -q test_spend.py
+bench-release: ## Run a release benchmark: SUITE=streams TAG=vX.Y.Z (benchmarks/release-suite/README.md)
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) benchmarks/release-suite/release_suite.py --suite "$(SUITE)" --tag "$(TAG)" $(ARGS)
 release-archive-test: ## Check source archive membership, determinism and refusals
 	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) scripts/test_release_archive.py
 build: rust-build ## Build Rust server and gateway
