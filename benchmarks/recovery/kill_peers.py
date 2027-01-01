@@ -37,9 +37,12 @@ def wait_port(addr, process):
     raise RuntimeError("restarted process failed to open its port")
 
 
-def restart_command(engine, directory):
-    if engine == "kafka":
-        return [str(Path(os.environ["BENCH_KAFKA_HOME"]) / "bin/kafka-server-start.sh"),
+def restart_command(engine, directory, addr=None):
+    if engine == "gateway":  # takes its address and data as arguments; its token comes from the environment
+        return [os.environ["BENCH_GATEWAY_SERVER"], "-listen", addr, "-data", str(directory / "data")]
+    if engine == "kafka":  # with the environment the server driver starts it under; env execs, so the pid is kept
+        return ["env", f"JAVA_HOME={os.environ['BENCH_JAVA_HOME']}", "KAFKA_HEAP_OPTS=-Xms1g -Xmx1g",
+                f"LOG_DIR={directory / 'logs'}", str(Path(os.environ["BENCH_KAFKA_HOME"]) / "bin/kafka-server-start.sh"),
                 str(directory / "server.properties")]
     conf = str(directory / "server.conf")
     return ([os.environ["BENCH_NATS_SERVER"], "-c", conf] if engine == "nats"
@@ -60,8 +63,9 @@ def run(engine):
                 raise RuntimeError("initial server start failed")
             fields = dict(item.split("=", 1) for item in ready[1:])
             addr, token, pid = fields["addr"], fields["token"], int(fields["pid"])
-            directory, = Path(tmp).glob("embedded-serve-*")
-            adapter = ENGINES[engine](addr, token, 8)
+            directory, = Path(tmp).glob("bench-serve-*")
+            client = ENGINES["dostoevsky" if engine == "gateway" else engine]
+            adapter = client(addr, token, 8)
             if engine == "kafka":
                 adapter.delivery_timeout = 8
             stopping = threading.Event()
@@ -112,10 +116,11 @@ def run(engine):
 
             # Keep serve's stdin open until verification finishes so it keeps the
             # original files. Start the peer with the original volume and config.
-            restarted = subprocess.Popen(restart_command(engine, directory), env=env,
+            secret = {"DOSTOEVSKY_TOKEN": token} if engine == "gateway" else {}
+            restarted = subprocess.Popen(restart_command(engine, directory, addr), env={**env, **secret},
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             wait_port(addr, restarted)
-            with contextlib.closing(ENGINES[engine](addr, token, 1)) as reader:
+            with contextlib.closing(client(addr, token, 1)) as reader:
                 for offset, number in sorted(observed):
                     if reader.read(offset) != value(number):
                         raise ValueError(f"{engine}: readback differs for {offset}")
@@ -139,6 +144,6 @@ def run(engine):
 
 if __name__ == "__main__":
     for peer in sys.argv[1:] or ("nats", "redis", "kafka"):
-        if peer not in {"nats", "redis", "kafka"}:
-            raise SystemExit("expected nats, redis or kafka")
+        if peer not in {"gateway", "nats", "redis", "kafka"}:
+            raise SystemExit("expected gateway, nats, redis or kafka")
         run(peer)
