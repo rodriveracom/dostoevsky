@@ -1,0 +1,309 @@
+{
+ "schema": 1,
+ "seed": 20261230,
+ "platforms": [
+  "linux-x86_64",
+  "linux-aarch64"
+ ],
+ "artifacts": {
+  "kafka": {
+   "version": "4.4.0",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://downloads.apache.org/kafka/4.4.0/kafka_2.13-4.4.0.tgz",
+     "sha512": "f5ceba8a265ab6bb2d68362b1f6859a95e15d60ef92ba83b43fdf065b557dc18e98d6383c15b9977320e25b3a2c8b6f11decb17b0fa6c0f163423793a0eb95cb",
+     "checksum_source": "https://downloads.apache.org/kafka/4.4.0/kafka_2.13-4.4.0.tgz.sha512"
+    },
+    "linux-aarch64": {
+     "url": "https://downloads.apache.org/kafka/4.4.0/kafka_2.13-4.4.0.tgz",
+     "sha512": "f5ceba8a265ab6bb2d68362b1f6859a95e15d60ef92ba83b43fdf065b557dc18e98d6383c15b9977320e25b3a2c8b6f11decb17b0fa6c0f163423793a0eb95cb",
+     "checksum_source": "https://downloads.apache.org/kafka/4.4.0/kafka_2.13-4.4.0.tgz.sha512"
+    }
+   }
+  },
+  "nats": {
+   "version": "2.15.4",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://github.com/nats-io/nats-server/releases/download/v2.15.4/nats-server-v2.15.4-linux-amd64.tar.gz",
+     "sha256": "f18e89a0646174fef4eae3ba9f6e8bec96f277657f089f1c2e6b51d3f37b9d85",
+     "checksum_source": "https://github.com/nats-io/nats-server/releases/download/v2.15.4/SHA256SUMS"
+    },
+    "linux-aarch64": {
+     "url": "https://github.com/nats-io/nats-server/releases/download/v2.15.4/nats-server-v2.15.4-linux-arm64.tar.gz",
+     "sha256": "8ce448e40add804c5ed7be3fffe6d0e821d62afe4206c3241dad5c1266434d93",
+     "checksum_source": "https://github.com/nats-io/nats-server/releases/download/v2.15.4/SHA256SUMS"
+    }
+   }
+  },
+  "redis": {
+   "version": "8.12.2",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://download.redis.io/releases/redis-8.12.2.tar.gz",
+     "sha256": "4e8d8d5d9922eff2357a1c091bf1dc88438c3cded5dd1a826b38d0a8dd667c00",
+     "checksum_source": "https://raw.githubusercontent.com/redis/redis-hashes/master/README"
+    },
+    "linux-aarch64": {
+     "url": "https://download.redis.io/releases/redis-8.12.2.tar.gz",
+     "sha256": "4e8d8d5d9922eff2357a1c091bf1dc88438c3cded5dd1a826b38d0a8dd667c00",
+     "checksum_source": "https://raw.githubusercontent.com/redis/redis-hashes/master/README"
+    }
+   }
+  },
+  "jdk": {
+   "version": "21.0.13.1+2",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+     "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e",
+     "checksum_source": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz.sha256.txt"
+    },
+    "linux-aarch64": {
+     "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+     "sha256": "8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1",
+     "checksum_source": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz.sha256.txt"
+    }
+   }
+  },
+  "iggy": {
+   "version": "0.10.0",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://downloads.apache.org/iggy/0.10.0/iggy-0.10.0-src.tar.gz",
+     "sha512": "799abd3c62c6b3be66409283c81d392cf366d8195b89c6d2e3d260bc7c9ebf91232eea7989994100c783e82a586b8ac4ebefdd58f7078f935fc6f09efba4170f",
+     "checksum_source": "https://downloads.apache.org/iggy/0.10.0/iggy-0.10.0-src.tar.gz.sha512"
+    },
+    "linux-aarch64": {
+     "url": "https://downloads.apache.org/iggy/0.10.0/iggy-0.10.0-src.tar.gz",
+     "sha512": "799abd3c62c6b3be66409283c81d392cf366d8195b89c6d2e3d260bc7c9ebf91232eea7989994100c783e82a586b8ac4ebefdd58f7078f935fc6f09efba4170f",
+     "checksum_source": "https://downloads.apache.org/iggy/0.10.0/iggy-0.10.0-src.tar.gz.sha512"
+    }
+   }
+  },
+  "temporal": {
+   "version": "1.33.0",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://github.com/temporalio/temporal/releases/download/v1.33.0/temporal_1.33.0_linux_amd64.tar.gz",
+     "sha256": "71914205fa84166d34900eba3d7a4f0769051aef30578acfefb5e9a4676e89ff",
+     "checksum_source": "https://github.com/temporalio/temporal/releases/download/v1.33.0/checksums.txt"
+    },
+    "linux-aarch64": {
+     "url": "https://github.com/temporalio/temporal/releases/download/v1.33.0/temporal_1.33.0_linux_arm64.tar.gz",
+     "sha256": "9a786c4a3a590ba7b487f15a94a1a51769f253e541d941779e4912c526c8e887",
+     "checksum_source": "https://github.com/temporalio/temporal/releases/download/v1.33.0/checksums.txt"
+    }
+   }
+  },
+  "qdrant": {
+   "version": "1.21.0",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://github.com/qdrant/qdrant/releases/download/v1.21.0/qdrant-x86_64-unknown-linux-gnu.tar.gz",
+     "sha256": "77c84ab3fea38257456df2da6a3d5e0579d4d710310df3fbd2137ff671ec7438",
+     "checksum_source": "GitHub release asset digest, https://api.github.com/repos/qdrant/qdrant/releases/tags/v1.21.0"
+    },
+    "linux-aarch64": {
+     "url": "https://github.com/qdrant/qdrant/releases/download/v1.21.0/qdrant-aarch64-unknown-linux-musl.tar.gz",
+     "sha256": "dbd156b5242d99c132e29bf51d23fa54e2aa6dc6cb8efdb3d203703a201a1556",
+     "checksum_source": "GitHub release asset digest, https://api.github.com/repos/qdrant/qdrant/releases/tags/v1.21.0"
+    }
+   }
+  },
+  "sqlite-vec": {
+   "version": "0.1.9",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://github.com/asg017/sqlite-vec/releases/download/v0.1.9/sqlite-vec-0.1.9-loadable-linux-x86_64.tar.gz",
+     "sha256": "b959baa1d8dc88861b1edb337b8587178cdcb12d60b4998f9d10b6a82052d5d7",
+     "checksum_source": "GitHub release asset digest, https://api.github.com/repos/asg017/sqlite-vec/releases/tags/v0.1.9"
+    },
+    "linux-aarch64": {
+     "url": "https://github.com/asg017/sqlite-vec/releases/download/v0.1.9/sqlite-vec-0.1.9-loadable-linux-aarch64.tar.gz",
+     "sha256": "ea03d39541e478fab5974253c461e1cb5d77742f69e40cf96e3fad5bc309a37c",
+     "checksum_source": "GitHub release asset digest, https://api.github.com/repos/asg017/sqlite-vec/releases/tags/v0.1.9"
+    }
+   }
+  },
+  "beir-fiqa": {
+   "version": "download of 2026-12-30",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip",
+     "sha256": "32c7df99ed21252fdfb2cf3f5673502a8d245ee0c44c4a133570d92ce2b3ad02",
+     "checksum_source": "computed from the download of 2026-12-30; BEIR publishes no sha256"
+    },
+    "linux-aarch64": {
+     "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip",
+     "sha256": "32c7df99ed21252fdfb2cf3f5673502a8d245ee0c44c4a133570d92ce2b3ad02",
+     "checksum_source": "computed from the download of 2026-12-30; BEIR publishes no sha256"
+    }
+   }
+  },
+  "beir-scifact": {
+   "version": "download of 2026-12-30",
+   "platforms": {
+    "linux-x86_64": {
+     "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
+     "sha256": "536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165",
+     "checksum_source": "computed from the download of 2026-12-30; BEIR publishes no sha256"
+    },
+    "linux-aarch64": {
+     "url": "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip",
+     "sha256": "536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165",
+     "checksum_source": "computed from the download of 2026-12-30; BEIR publishes no sha256"
+    }
+   }
+  }
+ },
+ "releases": {},
+ "harness_files": {
+  "benchmarks/clients/gateway-server.sh": "c0bc362ab14ebb3116ed2086e4540cfcb3a1e3bfe1d62625ab7a9b45f0e2a330",
+  "benchmarks/clients/native-server.sh": "9a846103ec37c5328895a49006dc3963ada44b95ad6f14081f92f03364b0dd15",
+  "benchmarks/clients/run.sh": "6e27f38cd26a6279024162b12799b52449c522f7366cefb48fc862d1688458a6",
+  "benchmarks/clients/rust/Cargo.lock": "d447e238913cba51b3dbd159b47ea9871b24496a50cbcb91f95a1de42309a246",
+  "benchmarks/clients/rust/Cargo.toml": "99e608c60de83e04cf13d4116c79df24b0a1dc00ec9bc8cbb480999d9396c499",
+  "benchmarks/clients/rust/core/Cargo.toml": "1fa536770d9674464d7636f1095cebceaeba2988704c6620164bc5888755e658",
+  "benchmarks/clients/rust/core/src/bin/panic_probe.rs": "7f8922ae28d52e86585d3c3d494430466c99474728733a89a46bce1cde896e6c",
+  "benchmarks/clients/rust/core/src/lib.rs": "86d96e68cdbc9fdecb45e48e65e3f07e72e902cacd2347391f3fcee51898b9f6",
+  "benchmarks/clients/rust/core/tests/core.rs": "ad87583571b4a14154b63dad2371221341be4842197b0c767a21d43fd71fdcb6",
+  "benchmarks/clients/rust/serve/Cargo.toml": "54941d5c3c63b890b217bb969c373a47cc306b296a380bbdab31db26ac56337b",
+  "benchmarks/clients/rust/serve/src/bin/stub.rs": "af0c12f9852f69952a9d7dba1b7f94001226c7b90f9d3aa303cb31a177312562",
+  "benchmarks/clients/rust/serve/src/kafka.rs": "10dc445fd77bbbde7f7aae96e49e855c2723f7e5a98d8ebde5584dd683fce959",
+  "benchmarks/clients/rust/serve/src/main.rs": "9ffa2347be49b195a711020c545d11898ba90422bc669271f648d70b993cb3ed",
+  "benchmarks/clients/rust/serve/src/proc.rs": "93423a7a2d7991dc44d54ac3996b915310469184e251e904ae39b5157e1b7eb9",
+  "benchmarks/clients/rust/serve/src/servers.rs": "bb88972d69f3d26816663c8404831c3f6cf85717f11f178f70fd9e1c175b3b27",
+  "benchmarks/clients/rust/serve/tests/serve.rs": "db636e3cdd8749a6ef8c33124b461deef94a1c133874bcd59bdce5cc0cb6493b",
+  "benchmarks/clients/rust/worker/Cargo.lock": "65d1fc599d52eefad80fa2dd28775874ec18308a72326184ce08144b9921ae25",
+  "benchmarks/clients/rust/worker/Cargo.toml": "fceb5a86d707aaa30f2fdebe9b15e65496237460210527c63329103398959c47",
+  "benchmarks/clients/rust/worker/src/adapters.rs": "71e3e4c03f565b77b7259bf9f1bca58caa4407886823e26678d385f8ec42ba03",
+  "benchmarks/clients/rust/worker/src/main.rs": "fda2c3b01d33f2a2ba1d06e7f51e1c8c80c0576c02364a969e8a913babcf55fc",
+  "benchmarks/retrieval/beir_run.py": "5da51e14ca85fa9fd9c4dfe5e972c3007e25db3e276a9541da10803691f77be4",
+  "benchmarks/retrieval/make_run.py": "0606bcddaf845580a3d1c27fc60ec466aa5cf6d9212599af986754491a0a4053",
+  "benchmarks/retrieval/fts5_run.py": "a0e5f53df94780db4d32e1fb352474441a3c9cda4826a8eceaa10877ff0f0c2e"
+ },
+ "suites": {
+  "streams": {
+   "status": "runnable",
+   "engines": {
+    "dostoevsky-native": {
+     "run": "native",
+     "durability": "sync before acknowledgment"
+    },
+    "dostoevsky-gateway": {
+     "run": "dostoevsky",
+     "durability": "sync before acknowledgment"
+    },
+    "kafka": {
+     "run": "kafka",
+     "artifacts": [
+      "kafka",
+      "jdk"
+     ],
+     "durability": "log.flush.interval.messages=1, acks=all; fsync per message is inferred from the setting",
+     "docs": "https://kafka.apache.org/44/configuration/broker-configs/"
+    },
+    "nats": {
+     "run": "nats",
+     "artifacts": [
+      "nats"
+     ],
+     "durability": "jetstream sync_interval: always",
+     "docs": "https://raw.githubusercontent.com/nats-io/nats-server/v2.15.4/server/opts.go"
+    },
+    "redis": {
+     "run": "redis",
+     "artifacts": [
+      "redis"
+     ],
+     "durability": "appendonly yes, appendfsync always",
+     "docs": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/"
+    },
+    "iggy": {
+     "run": null,
+     "artifacts": [
+      "iggy"
+     ],
+     "reason": "no adapter yet"
+    },
+    "redpanda": {
+     "run": null,
+     "reason": "no adapter yet; no vendor package and checksum pinned yet"
+    },
+    "valkey": {
+     "run": null,
+     "reason": "not yet verified with the Redis adapter; not pinned"
+    }
+   },
+   "record_bytes": 512,
+   "producers": [
+    1,
+    8,
+    32
+   ],
+   "rounds": 5,
+   "target_records": 16000,
+   "window_seconds": 120,
+   "not_covered": [
+    "batched publish",
+    "consumer catch-up timing",
+    "cold reopen",
+    "SIGKILL crash recovery"
+   ]
+  },
+  "retrieval": {
+   "status": "runnable",
+   "artifacts": [
+    "beir-fiqa",
+    "beir-scifact"
+   ],
+   "corpora": {
+    "fiqa": "beir-fiqa",
+    "scifact": "beir-scifact"
+   },
+   "not_covered": [
+    "timing and memory",
+    "BrowseComp-Plus and the Lucene comparison",
+    "engines other than SQLite FTS5"
+   ]
+  },
+  "vector": {
+   "status": "not implemented",
+   "artifacts": [
+    "qdrant",
+    "sqlite-vec"
+   ],
+   "unpinned": [
+    "lancedb",
+    "embedding model",
+    "corpus",
+    "qrels"
+   ]
+  },
+  "memory": {
+   "status": "not implemented",
+   "held": "operator card b4d7e2"
+  },
+  "workflow": {
+   "status": "not implemented",
+   "artifacts": [
+    "temporal"
+   ],
+   "unpinned": [
+    "load generator client",
+    "persistence configuration"
+   ]
+  }
+ },
+ "runners": {
+  "zeo-internal-tests-04": {
+   "class": "Hetzner CAX11 (type inferred from guest specs), storage_type local, drive listed as NVMe",
+   "source": "hcloud server-type describe (storage_type) and https://www.hetzner.com/cloud/cost-optimized (drive column), read 2026-12-30; the page does not say whether the disk is local or network-attached"
+  },
+  "zeo-internal-tests-06-x86": {
+   "class": "Hetzner CX23 (type inferred from guest specs), storage_type local, drive listed as NVMe",
+   "source": "hcloud server-type describe (storage_type) and https://www.hetzner.com/cloud/cost-optimized (drive column), read 2026-12-30; the page does not say whether the disk is local or network-attached"
+  }
+ }
+}
