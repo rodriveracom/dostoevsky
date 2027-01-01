@@ -353,11 +353,13 @@ pub(super) struct View {
     docs: Vec<Doc>,
     /// Every term, or in a paged view the terms queries have asked for so far.
     post: BTreeMap<String, List>,
+    /// For the length of one request, the dictionary terms each `word*` stands for.
+    expanded: BTreeMap<String, Vec<String>>,
     lazy: Option<paged::Lazy>,
     sessions: BTreeMap<String, Vec<usize>>,
     by_version: BTreeMap<String, usize>,
     pages: Pages,
-    unicode: bool,
+    analyzer: Analyzer,
     hidden: Vec<String>,
     cut: u64,
     avg: f64,
@@ -365,10 +367,38 @@ pub(super) struct View {
     cursor: Key,
 }
 const STOP:&str=" a an and are as at be been before being but by can could did do does doing for from had has have having he her here hers herself him himself his how i if in into is it its itself just like make me more most my myself need no nor not now of off on once only or other our ours ourselves out over own please same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very want was we were what when where which while who whom why will with would you your yours yourself yourselves about after again also because ";
-fn tokens(text: &str, unicode: bool, mut f: impl FnMut(String, usize, usize)) {
-    borrowed(text, unicode, |t, l, r| f(t.to_owned(), l, r))
+/// How text becomes terms. The number is part of a saved view's name and seal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Analyzer {
+    Ascii1 = 0,
+    Unicode1 = 1,
+    Unicode2 = 2,
 }
-fn borrowed(text: &str, unicode: bool, mut f: impl FnMut(&str, usize, usize)) {
+impl Analyzer {
+    fn named(name: &str) -> R<Self> {
+        match name {
+            "ascii1" => Ok(Self::Ascii1),
+            "unicode1" => Ok(Self::Unicode1),
+            "unicode2" => Ok(Self::Unicode2),
+            _ => Err(invalid("D0_ANALYZER")),
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Ascii1 => "ascii1",
+            Self::Unicode1 => "unicode1",
+            Self::Unicode2 => "unicode2",
+        }
+    }
+}
+fn tokens(text: &str, analyzer: Analyzer, mut f: impl FnMut(String, usize, usize)) {
+    borrowed(text, analyzer, |t, l, r| f(t.to_owned(), l, r))
+}
+fn borrowed(text: &str, analyzer: Analyzer, mut f: impl FnMut(&str, usize, usize)) {
+    if analyzer == Analyzer::Unicode2 {
+        return unicode2::terms(text, f);
+    }
+    let unicode = analyzer == Analyzer::Unicode1;
     let mut scratch = String::new();
     let mut a = None;
     for (i, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
@@ -394,6 +424,8 @@ fn borrowed(text: &str, unicode: bool, mut f: impl FnMut(&str, usize, usize)) {
         }
     }
 }
+/// The most dictionary terms an unfinished word stands for. A term never holds `*`, so `word*` names their union.
+const EXPAND: usize = 64;
 /// The first bytes every ranked hit is assured, and the most a hit below the third may take.
 const FLOOR: usize = 240;
 const TAIL: usize = 640;
@@ -417,7 +449,7 @@ fn shares(lengths: &[usize], each: usize, total: usize) -> Vec<usize> {
 }
 impl View {
     #[allow(clippy::manual_is_multiple_of, clippy::unnecessary_sort_by)] // v42.30 code, kept as delivered
-    fn build(c: &Compartment, unicode: bool, hidden: Vec<String>) -> R<Self> {
+    fn build(c: &Compartment, analyzer: Analyzer, hidden: Vec<String>) -> R<Self> {
         let mut pages = Pages::new(c)?;
         let mut state = BTreeMap::<(bool, String), (u64, Vec<Doc>)>::new();
         let mut seq = 0;
@@ -486,7 +518,7 @@ impl View {
                 sessions.entry(d.r.session.clone()).or_default().push(i)
             }
             let mut counts = std::collections::HashMap::<String, u32>::with_capacity((d.len / 10).min(1024));
-            borrowed(&pages.range(d.pos, d.len)?, unicode, |t, _, _| {
+            borrowed(&pages.range(d.pos, d.len)?, analyzer, |t, _, _| {
                 if let Some(n) = counts.get_mut(t) {
                     *n += 1;
                 } else {
@@ -508,9 +540,10 @@ impl View {
             sessions,
             by_version,
             post: post.into_iter().collect(),
+            expanded: BTreeMap::new(),
             lazy: None,
             pages,
-            unicode,
+            analyzer,
             hidden,
             cut: seq,
             avg,
@@ -729,14 +762,25 @@ impl View {
                 // Most words of a body are no query term: ask the map only about a word that shares its first
                 // byte and its length with one.
                 let mut shapes = [0u64; 256];
-                for term in w.keys() {
+                // An unfinished word stands only for the terms that were ranked, not for every word it starts.
+                let open: Vec<(&Vec<String>, &String, &f64)> = w
+                    .iter()
+                    .filter_map(|(term, weight)| self.expanded.get(term).map(|found| (found, term, weight)))
+                    .collect();
+                for term in w.keys().filter(|term| !term.ends_with('*')) {
                     shapes[term.as_bytes()[0] as usize] |= 1 << term.len().min(63);
                 }
-                borrowed(&body, self.unicode, |t, l, r| {
-                    if shapes[t.as_bytes()[0] as usize] & (1 << t.len().min(63)) == 0 {
-                        return;
-                    }
-                    if let Some((term, &weight)) = w.get_key_value(t) {
+                borrowed(&body, self.analyzer, |t, l, r| {
+                    let exact = (shapes[t.as_bytes()[0] as usize] & (1 << t.len().min(63)) != 0)
+                        .then(|| w.get_key_value(t))
+                        .flatten();
+                    let started = || {
+                        let found = open
+                            .iter()
+                            .find(|x| x.0.binary_search_by(|term| term.as_str().cmp(t)).is_ok());
+                        found.map(|x| (x.1, x.2))
+                    };
+                    if let Some((term, &weight)) = exact.or_else(started) {
                         if r - l <= limit {
                             hits.push((l, r, term, weight))
                         }
@@ -841,6 +885,52 @@ impl View {
         Ok(())
     }
     fn query(&mut self, q: &J, op: &str) -> R<J> {
+        let out = self.answer(q, op);
+        // The union made for an unfinished word belongs to this request, and must never reach a saved view.
+        // Only what this request added is removed: the dictionary is not walked.
+        for union in std::mem::take(&mut self.expanded).into_keys() {
+            self.post.remove(&union);
+        }
+        out
+    }
+    /// Puts under `word*` the union of the postings of the terms starting with `word`. Returns whether there
+    /// were more than `EXPAND` of them.
+    fn expand(&mut self, word: &str) -> R<bool> {
+        let mut found: Vec<String> = match &self.lazy {
+            Some(lazy) => lazy
+                .prefixed(word, EXPAND + 1)
+                .inspect_err(|_| self.pages.damaged.set(true))?,
+            None => self
+                .post
+                .range(word.to_owned()..)
+                .map(|(term, _)| term)
+                .take_while(|term| term.starts_with(word))
+                .filter(|term| !term.ends_with('*'))
+                .take(EXPAND + 1)
+                .cloned()
+                .collect(),
+        };
+        let more = found.len() > EXPAND;
+        found.truncate(EXPAND);
+        self.need(found.iter())?;
+        let mut union = BTreeMap::<u32, u32>::new();
+        for term in &found {
+            for &(id, tf) in self.post.get(term).iter().flat_map(|l| &l.p) {
+                let sum = union.entry(id).or_default();
+                *sum = sum.saturating_add(tf);
+            }
+        }
+        if !union.is_empty() {
+            let mut list = List::default();
+            for (id, tf) in union {
+                list.push(id, tf, self.docs[id as usize].dl);
+            }
+            self.post.insert(format!("{word}*"), list);
+        }
+        self.expanded.insert(format!("{word}*"), found);
+        Ok(more)
+    }
+    fn answer(&mut self, q: &J, op: &str) -> R<J> {
         let k = num(q, "limit", 10)?;
         let ranked = matches!(op, "rank" | "many");
         let bytes = |name: &str, camel: &str, default: u64| match option(q, name, camel) {
@@ -947,7 +1037,13 @@ impl View {
                 bound = gojson::encode_line(&obj([
                     ("op", text(op)),
                     ("generation", J::Number(self.cut.to_string())),
-                    ("analyzer", J::Bool(self.unicode)),
+                    (
+                        "analyzer",
+                        match self.analyzer {
+                            Analyzer::Unicode2 => text("unicode2"),
+                            older => J::Bool(older == Analyzer::Unicode1),
+                        },
+                    ),
                     ("mode", text(mode)),
                     ("from", text(from.unwrap_or(""))),
                     ("to", text(to.unwrap_or(""))),
@@ -999,15 +1095,35 @@ impl View {
                 let mut reserved = vec![];
                 for raw in queries {
                     let mut freq = BTreeMap::new();
-                    tokens(raw, self.unicode, |t, _, _| *freq.entry(t).or_insert(0u32) += 1);
+                    tokens(raw, self.analyzer, |t, _, _| *freq.entry(t).or_insert(0u32) += 1);
+                    let unfinished = match self.analyzer {
+                        Analyzer::Unicode2 => unicode2::prefix(raw),
+                        _ => None,
+                    };
+                    if let Some(word) = &unfinished {
+                        if let Some(n) = freq.get_mut(word) {
+                            *n -= 1;
+                            if *n == 0 {
+                                freq.remove(word);
+                            }
+                        }
+                        *freq.entry(format!("{word}*")).or_insert(0) += 1;
+                    }
                     require(freq.len() <= 512, "D0_TERMS")?;
-                    if freq.is_empty() || !seen.insert(freq.clone()) {
+                    let phrases = match self.analyzer {
+                        Analyzer::Unicode2 => unicode2::phrases(raw),
+                        _ => vec![],
+                    };
+                    if freq.is_empty() || !seen.insert((freq.clone(), phrases.clone())) {
                         continue;
                     }
                     variants += 1;
                     terms.extend(freq.keys().cloned());
                     // Every later use of postings is for one of these terms.
                     self.need(freq.keys())?;
+                    if let Some(word) = &unfinished {
+                        truncated |= self.expand(word)?;
+                    }
                     // Dates and a strict mode narrow the candidates before any of them is scored.
                     let mut allow = dated.clone();
                     if mode == "and" {
@@ -1022,6 +1138,13 @@ impl View {
                             *x &= held[i] == freq.len();
                         }
                     }
+                    // A long Han or kana run must stand unbroken: its pairs alone can all occur apart.
+                    if !phrases.is_empty() {
+                        let all = allow.get_or_insert_with(|| vec![true; self.docs.len()]);
+                        for phrase in &phrases {
+                            self.keep_phrase(phrase, all)?;
+                        }
+                    }
                     let mut weights = Weights::new();
                     for (t, c) in freq {
                         if let Some(l) = self.post.get(&t) {
@@ -1030,7 +1153,7 @@ impl View {
                             combined.insert(t.clone(), idf);
                             weights.insert(
                                 t,
-                                if self.unicode {
+                                if self.analyzer != Analyzer::Ascii1 {
                                     idf * (1. + (c as f64).ln())
                                 } else {
                                     idf
@@ -1133,7 +1256,7 @@ impl View {
             ("has_more", J::Bool(more)),
             ("next_cursor", next),
             ("generation", J::Number(self.cut.to_string())),
-            ("analyzer", J::text(if self.unicode { "unicode1" } else { "ascii1" })),
+            ("analyzer", J::text(self.analyzer.name())),
             ("hits", J::Array(hits)),
             ("variants", n(variants)),
             (
@@ -1146,25 +1269,44 @@ impl View {
         ]))
     }
 }
+impl View {
+    /// Clears from `allow` each note that does not hold `phrase` as written. Only a note indexed under every pair
+    /// of the phrase has its body read.
+    fn keep_phrase(&self, phrase: &str, allow: &mut [bool]) -> R<()> {
+        let mut pairs = BTreeSet::new();
+        unicode2::terms(phrase, |t, _, _| {
+            pairs.insert(t.to_owned());
+        });
+        let mut held = vec![0usize; self.docs.len()];
+        for t in &pairs {
+            for &(id, _) in self.post.get(t).iter().flat_map(|l| &l.p) {
+                held[id as usize] += 1;
+            }
+        }
+        for (i, keep) in allow.iter_mut().enumerate() {
+            if *keep {
+                let d = &self.docs[i];
+                *keep = held[i] == pairs.len() && self.pages.range(d.pos, d.len)?.contains(phrase);
+            }
+        }
+        Ok(())
+    }
+}
 impl Compartment {
-    /// Builds the unfiltered ranked view for `analyzer` ("unicode1" or "ascii1") if needed and saves it beside
+    /// Builds the unfiltered ranked view for `analyzer` ("unicode1", "unicode2" or "ascii1") if needed and saves it beside
     /// the WAL, so that a later open at the same commit loads it instead of rebuilding.
     pub fn flush_ranked(&mut self, analyzer: &str) -> R<()> {
         if self.failed {
             return Err(WalFault::WriterFenced.error());
         }
-        let unicode = match analyzer {
-            "unicode1" => true,
-            "ascii1" => false,
-            _ => return Err(invalid("D0_ANALYZER")),
-        };
+        let analyzer = Analyzer::named(analyzer)?;
         if !self
             .ranked
             .as_ref()
-            .is_some_and(|v| v.cut == self.state.seq && v.unicode == unicode && v.hidden.is_empty())
+            .is_some_and(|v| v.cut == self.state.seq && v.analyzer == analyzer && v.hidden.is_empty())
         {
             self.ranked = None;
-            self.ranked = Some(saved::mount(self, unicode, vec![])?);
+            self.ranked = Some(saved::mount(self, analyzer, vec![])?);
         }
         saved::save(self)
     }
@@ -1199,7 +1341,7 @@ impl Compartment {
     fn rebuild_ranked(&mut self) -> R<()> {
         let v = self.ranked.take().ok_or_else(bad)?;
         self.rank_status = "damaged";
-        self.ranked = Some(View::build(self, v.unicode, v.hidden)?);
+        self.ranked = Some(View::build(self, v.analyzer, v.hidden)?);
         Ok(())
     }
     /// JSON object contract shared by both language bindings. The caller owns this handle exclusively.
@@ -1219,20 +1361,16 @@ impl Compartment {
             let seq = self.commit_rows(&data)?;
             J::Number(seq.to_string())
         } else {
-            let unicode = match get(&q, "analyzer", "unicode1")? {
-                "ascii1" => false,
-                "unicode1" => true,
-                _ => return Err(invalid("D0_ANALYZER")),
-            };
+            let analyzer = Analyzer::named(get(&q, "analyzer", "unicode1")?)?;
             let hidden: Vec<_> = list(&q, "hide_sources")?.into_iter().map(str::to_owned).collect();
             require(hidden.len() <= 64, "D0_SOURCES")?;
             if !self
                 .ranked
                 .as_ref()
-                .is_some_and(|v| v.cut == self.state.seq && v.hidden == hidden && v.unicode == unicode)
+                .is_some_and(|v| v.cut == self.state.seq && v.hidden == hidden && v.analyzer == analyzer)
             {
                 self.ranked = None;
-                self.ranked = Some(saved::mount(self, unicode, hidden)?);
+                self.ranked = Some(saved::mount(self, analyzer, hidden)?);
             }
             let view = self.ranked.as_mut().ok_or_else(bad)?;
             match view.query(&q, op) {
@@ -1250,10 +1388,49 @@ impl Compartment {
 
 mod paged;
 mod saved;
+mod unicode2;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// `unicode2` through the request interface: case folding, words inside a Han or kana run, a long run only
+    /// where it stands unbroken, and `unicode1` still the default.
+    #[test]
+    fn unicode2_search() -> R<()> {
+        let (_t, v) = fixture()?;
+        let mut c = v.compartment_with_persistence("a", &[1; 32], Some(false))?;
+        c.d0(r#"{"op":"put","rows":[{"id":"lab/doc/city","text":"東京都の予算"},{"id":"lab/doc/apart","text":"東京と京都"},{"id":"lab/doc/road","text":"Straße budget"}]}"#)?;
+        let found = |c: &mut Compartment, q: &str| -> R<Vec<bool>> {
+            let out = c.d0(q)?;
+            Ok(["city", "apart", "road"]
+                .iter()
+                .map(|id| out.contains(&format!("lab/doc/{id}")))
+                .collect())
+        };
+        let q = |query: &str| format!(r#"{{"op":"rank","query":"{query}","analyzer":"unicode2"}}"#);
+        assert_eq!(found(&mut c, &q("東京"))?, [true, true, false]);
+        assert_eq!(found(&mut c, &q("東京都"))?, [true, false, false]);
+        assert_eq!(found(&mut c, &q("STRASSE"))?, [false, false, true]);
+        assert_eq!(found(&mut c, &q("東京都 budget"))?, [true, false, false]);
+        assert_eq!(found(&mut c, r#"{"op":"rank","query":"東京"}"#)?, [false, false, false]);
+        assert_eq!(found(&mut c, &q("budg"))?, [false, false, true]);
+        assert_eq!(found(&mut c, &q("udget"))?, [false, false, false]);
+        assert_eq!(found(&mut c, &q("budg "))?, [false, false, false]);
+        let both = |query: &str| format!(r#"{{"op":"rank","query":"{query}","analyzer":"unicode2","mode":"and"}}"#);
+        assert_eq!(found(&mut c, &both("strasse bud"))?, [false, false, true]);
+        assert_eq!(found(&mut c, &both("bud strasse"))?, [false, false, false]);
+        // More words start with `pre` than are ranked. The snippet shows one that was ranked.
+        let many: Vec<String> = (0..EXPAND).map(|i| format!("pre{i:03}")).collect();
+        let text = format!("prezzz {} {}", "filler ".repeat(100), many.join(" "));
+        c.d0(&format!(
+            r#"{{"op":"put","rows":[{{"id":"lab/doc/many","text":"{text}"}}]}}"#
+        ))?;
+        let out = c.d0(r#"{"op":"rank","query":"pre","analyzer":"unicode2","max_snippet_bytes":64}"#)?;
+        assert!(out.contains("pre000") && !out.contains("prezzz"), "{out}");
+        let view = c.ranked.as_ref().expect("a view was built");
+        assert!(view.expanded.is_empty() && !view.post.keys().any(|term| term.ends_with('*')));
+        Ok(())
+    }
     fn fixture() -> R<(Temp, Vault)> {
         let path = std::env::temp_dir().join(format!("d029-{}", u(&random::<8>()?)));
         let v = Vault::open(&path)?;

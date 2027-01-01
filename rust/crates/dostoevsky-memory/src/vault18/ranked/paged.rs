@@ -202,6 +202,30 @@ impl Lazy {
         }
         Ok(None)
     }
+    /// The first `limit` terms of the dictionary that start with `prefix`, in term order.
+    pub(super) fn prefixed(&self, prefix: &str, limit: usize) -> R<Vec<String>> {
+        let at = self.segments.partition_point(|s| s.first.as_str() <= prefix);
+        let mut out = vec![];
+        for s in &self.segments[at.saturating_sub(1)..] {
+            if s.first.as_str() > prefix && !s.first.starts_with(prefix) {
+                break;
+            }
+            let data = self.range(s.off, s.len)?;
+            let mut b = data.as_slice();
+            while !b.is_empty() && out.len() < limit {
+                let found = text(&mut b)?;
+                take(&mut b)?;
+                take(&mut b)?;
+                if found.starts_with(prefix) {
+                    out.push(found);
+                }
+            }
+            if out.len() == limit {
+                break;
+            }
+        }
+        Ok(out)
+    }
     pub(super) fn scrub(&self) -> R<()> {
         (0..self.pages).try_for_each(|i| self.page(i).map(drop))
     }

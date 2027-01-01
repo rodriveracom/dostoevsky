@@ -25,19 +25,23 @@ impl Header {
         self.pages * PAGE + self.index_pages * IPAGE
     }
 }
-fn path(c: &Compartment, uni: bool, slot: u64) -> PathBuf {
+fn path(c: &Compartment, analyzer: Analyzer, slot: u64) -> PathBuf {
     let kind = if c.rank_paged { "rankp" } else { "rank" };
-    c.rank_path.with_extension(format!("{kind}.{}.{}", u8::from(uni), slot))
+    c.rank_path
+        .with_extension(format!("{kind}.{}.{}", analyzer as u8, slot))
 }
-fn domain(paged: bool, uni: bool, slot: u64) -> Vec<u8> {
+fn domain(paged: bool, analyzer: Analyzer, slot: u64) -> Vec<u8> {
     let mut v = if paged {
         b"d0.rank.v2".to_vec()
     } else {
         b"d0.rank.v1".to_vec()
     };
-    v.extend([u8::from(uni), slot as u8]);
+    v.extend([analyzer as u8, slot as u8]);
     v.extend(hash(STOP.as_bytes()));
     v.extend(hash(include_bytes!("../ranked.rs")));
+    if analyzer == Analyzer::Unicode2 {
+        v.extend(hash(include_bytes!("unicode2.rs")));
+    }
     if paged {
         v.extend(hash(include_bytes!("paged.rs")));
     }
@@ -45,17 +49,17 @@ fn domain(paged: bool, uni: bool, slot: u64) -> Vec<u8> {
     v.extend([std::char::UNICODE_VERSION.1, std::char::UNICODE_VERSION.2]);
     v
 }
-fn header(c: &Compartment, uni: bool, slot: u64) -> R<Header> {
+fn header(c: &Compartment, analyzer: Analyzer, slot: u64) -> R<Header> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(path(c, uni, slot))?;
+        .open(path(c, analyzer, slot))?;
     let trailer = if c.rank_paged { TRAILER + 8 } else { TRAILER };
     let at = file.metadata()?.len().checked_sub(trailer as u64).ok_or_else(bad)?;
     let tail = read(&file, at, trailer)?;
     let salt: Salt = tail[..16].try_into().map_err(err)?;
     let k = cipher(&c.key, &salt, b"d0.rank.header")?;
-    let b = open(&k, 0, &domain(c.rank_paged, uni, slot), tail[16..].to_vec())?;
+    let b = open(&k, 0, &domain(c.rank_paged, analyzer, slot), tail[16..].to_vec())?;
     let pages = u(&b[24..]);
     let bytes = u(&b[32..]);
     let index_pages = if c.rank_paged { u(&b[136..]) } else { 0 };
@@ -80,10 +84,10 @@ fn header(c: &Compartment, uni: bool, slot: u64) -> R<Header> {
         digest: b[72..104].try_into().map_err(err)?,
     })
 }
-fn slots(c: &Compartment, uni: bool) -> R<Vec<Header>> {
+fn slots(c: &Compartment, analyzer: Analyzer) -> R<Vec<Header>> {
     let mut out = vec![];
     for slot in 0..2 {
-        if let Ok(h) = header(c, uni, slot) {
+        if let Ok(h) = header(c, analyzer, slot) {
             require(
                 h.seq < c.state.seq || (h.seq == c.state.seq && h.head == c.state.head && h.end == c.state.end),
                 "D0_DIVERGENT_CUT",
@@ -113,22 +117,22 @@ pub(super) fn text(b: &mut &[u8]) -> R<String> {
     *b = rest;
     String::from_utf8(t.to_vec()).map_err(err)
 }
-fn binding(generation: u64, slot: u64, uni: bool) -> Option<[u8; 10]> {
+fn binding(generation: u64, slot: u64, analyzer: Analyzer) -> Option<[u8; 10]> {
     let mut b = [0; 10];
     b[..8].copy_from_slice(&generation.to_be_bytes());
     b[8] = slot as u8;
-    b[9] = uni as u8;
+    b[9] = analyzer as u8;
     Some(b)
 }
 #[allow(clippy::manual_is_multiple_of)] // keeps the crate building on older compilers
-fn restore(c: &Compartment, uni: bool, h: Header) -> R<View> {
+fn restore(c: &Compartment, analyzer: Analyzer, h: Header) -> R<View> {
     let off = h.directory();
     let data = read(&h.file, off, h.bytes)?;
     require(hash(&data) == h.digest, "rank digest")?;
     let data = open(
         &cipher(&c.key, &h.salt, b"d0.rank.index")?,
         0,
-        &domain(c.rank_paged, uni, h.slot),
+        &domain(c.rank_paged, analyzer, h.slot),
         data,
     )?;
     let mut b = data.as_slice();
@@ -185,7 +189,7 @@ fn restore(c: &Compartment, uni: bool, h: Header) -> R<View> {
             h.pages * PAGE,
             h.index_pages,
             cipher(&c.key, &h.salt, b"d0.rank.page")?,
-            domain(true, uni, h.slot),
+            domain(true, analyzer, h.slot),
             h.generation,
             h.seq,
         )?);
@@ -213,7 +217,7 @@ fn restore(c: &Compartment, uni: bool, h: Header) -> R<View> {
         require(b.is_empty(), "rank trailing")?;
     }
     let pages = Pages {
-        binding: binding(h.generation, h.slot, uni),
+        binding: binding(h.generation, h.slot, analyzer),
         file: h.file,
         key: cipher(&c.key, &h.salt, b"d0.rank.body")?,
         next: h.pages,
@@ -225,23 +229,24 @@ fn restore(c: &Compartment, uni: bool, h: Header) -> R<View> {
     Ok(View {
         docs,
         post: post.into_iter().collect(),
+        expanded: BTreeMap::new(),
         lazy,
         sessions,
         by_version,
         pages,
-        unicode: uni,
+        analyzer,
         hidden: vec![],
         cut: h.seq,
         avg,
         cursor,
     })
 }
-pub(super) fn mount(c: &mut Compartment, uni: bool, hidden: Vec<String>) -> R<View> {
+pub(super) fn mount(c: &mut Compartment, analyzer: Analyzer, hidden: Vec<String>) -> R<View> {
     let mut status = "rebuilt";
     if hidden.is_empty() {
-        for h in slots(c, uni)? {
+        for h in slots(c, analyzer)? {
             if h.seq == c.state.seq {
-                if let Ok(view) = restore(c, uni, h) {
+                if let Ok(view) = restore(c, analyzer, h) {
                     c.rank_status = "loaded";
                     return Ok(view);
                 }
@@ -250,7 +255,7 @@ pub(super) fn mount(c: &mut Compartment, uni: bool, hidden: Vec<String>) -> R<Vi
         }
     }
     c.rank_status = status;
-    View::build(c, uni, hidden)
+    View::build(c, analyzer, hidden)
 }
 pub(super) fn save(c: &mut Compartment) -> R<()> {
     let Some(v) = c.ranked.as_ref() else { return Ok(()) };
@@ -261,8 +266,8 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
     if !v.hidden.is_empty() || !matches!(c.rank_status, "rebuilt" | "damaged") {
         return Ok(());
     }
-    let uni = v.unicode;
-    let heads = slots(c, uni)?;
+    let analyzer = v.analyzer;
+    let heads = slots(c, analyzer)?;
     let generation = heads
         .first()
         .map_or(0, |h| h.generation)
@@ -276,7 +281,7 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
             break;
         }
     }
-    let target = path(c, uni, slot);
+    let target = path(c, analyzer, slot);
     let tmp = target.with_extension(format!("{}.tmp", slot));
     if let Err(e) = fs::remove_file(&tmp) {
         if e.kind() != io::ErrorKind::NotFound {
@@ -291,7 +296,7 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
         .open(&tmp)?;
     let salt: Salt = random()?;
     let mut pages = Pages {
-        binding: binding(generation, slot, uni),
+        binding: binding(generation, slot, analyzer),
         file,
         key: cipher(&c.key, &salt, b"d0.rank.body")?,
         next: 0,
@@ -323,7 +328,7 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
         let stream = paged::layout(&v.post, &mut b)?;
         require(b.len() + stream.len() <= CAP, "rank cap")?;
         let key = cipher(&c.key, &salt, b"d0.rank.page")?;
-        let d = domain(true, uni, slot);
+        let d = domain(true, analyzer, slot);
         index_pages = paged::write(&pages.file, body, &key, &d, generation, c.state.seq, &stream)?;
     } else {
         word(&mut b, v.post.len() as u64);
@@ -339,7 +344,7 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
     let data = seal(
         &cipher(&c.key, &salt, b"d0.rank.index")?,
         0,
-        &domain(c.rank_paged, uni, slot),
+        &domain(c.rank_paged, analyzer, slot),
         b,
     )?;
     let off = body + index_pages * IPAGE;
@@ -364,7 +369,7 @@ pub(super) fn save(c: &mut Compartment) -> R<()> {
     tail.extend(seal(
         &cipher(&c.key, &salt, b"d0.rank.header")?,
         0,
-        &domain(c.rank_paged, uni, slot),
+        &domain(c.rank_paged, analyzer, slot),
         header,
     )?);
     durable30::hook("rank_before_header")?;
@@ -449,14 +454,14 @@ mod tests {
         let second = format!(r#"{{"op":"rank","query":"ginger","cursor":"{next}"}}"#);
         let page2 = c.d0(&second)?;
         c.flush_ranked("unicode1")?;
-        let v1 = fs::read(path(&c, true, 0))?;
+        let v1 = fs::read(path(&c, Analyzer::Unicode1, 0))?;
         assert!(fs::read_dir(&t.0)?.all(|e| !e.unwrap().file_name().to_string_lossy().contains("rankp")));
         c.experimental_paged_ranked(true);
         assert_eq!(c.d0(Q)?, rebuilt[0]);
         assert_eq!(c.rank_status(), "rebuilt", "nothing paged saved yet");
         c.flush_ranked("unicode1")?;
         assert_eq!(c.rank_status(), "saved");
-        let h = header(&c, true, 0)?;
+        let h = header(&c, Analyzer::Unicode1, 0)?;
         assert!(h.index_pages > 3, "{}", h.index_pages);
         drop(c);
         let mut c = open_paged(&v)?;
@@ -479,7 +484,11 @@ mod tests {
         assert_eq!(c.d0(Q)?, rebuilt[0]);
         assert_eq!(c.rank_status(), "loaded");
         assert!(c.ranked.as_ref().unwrap().lazy.is_none());
-        assert_eq!(fs::read(path(&c, true, 0))?, v1, "the default file is untouched");
+        assert_eq!(
+            fs::read(path(&c, Analyzer::Unicode1, 0))?,
+            v1,
+            "the default file is untouched"
+        );
         Ok(())
     }
     /// A damaged, swapped, truncated or stale paged file never changes an answer.
@@ -495,8 +504,8 @@ mod tests {
         }
         c.d0(Q)?;
         c.flush_ranked("unicode1")?;
-        let p = path(&c, true, 0);
-        let h = header(&c, true, 0)?;
+        let p = path(&c, Analyzer::Unicode1, 0);
+        let h = header(&c, Analyzer::Unicode1, 0)?;
         let (start, count) = ((h.pages * PAGE) as usize, h.index_pages as usize);
         let (ipage, root) = (IPAGE as usize, h.directory() as usize);
         drop(c);
@@ -541,7 +550,7 @@ mod tests {
         // The other slot's name does not make the file readable, and an older commit is not served.
         fs::write(&p, &good)?;
         let c = open_paged(&v)?;
-        let other = path(&c, true, 1);
+        let other = path(&c, Analyzer::Unicode1, 1);
         drop(c);
         fs::rename(&p, &other)?;
         let mut c = open_paged(&v)?;
@@ -553,6 +562,27 @@ mod tests {
         let mut c = open_paged(&v)?;
         assert!(c.d0(r#"{"op":"rank","query":"nutmeg"}"#)?.contains("lab/doc/new"));
         assert_eq!(c.rank_status(), "rebuilt");
+        Ok(())
+    }
+    /// An unfinished word finds the same terms whether the view holds the whole dictionary or reads its pages.
+    #[test]
+    fn prefix_paged_parity() -> R<()> {
+        let (_t, v) = fixture()?;
+        let mut c = open_paged(&v)?;
+        many_terms(&mut c)?;
+        let q = |word: &str| format!(r#"{{"op":"rank","query":"{word}","analyzer":"unicode2","limit":50}}"#);
+        let words = ["only2", "only2699x", "n15", "ging", "zz", "absent"];
+        let mut rebuilt = vec![];
+        for word in words {
+            rebuilt.push(c.d0(&q(word))?);
+        }
+        c.flush_ranked("unicode2")?;
+        drop(c);
+        let mut c = open_paged(&v)?;
+        for (word, want) in words.iter().zip(rebuilt) {
+            assert_eq!(c.d0(&q(word))?, want, "{word}");
+        }
+        assert_eq!(c.rank_status(), "loaded");
         Ok(())
     }
     /// A loaded view answers every query exactly as a rebuilt one, page cursors included.
@@ -570,11 +600,16 @@ mod tests {
             Q,
             r#"{"op":"rank","query":"tea n7","limit":50}"#,
             r#"{"op":"rank","query":"ginger","analyzer":"ascii1"}"#,
+            r#"{"op":"rank","query":"ginger","analyzer":"unicode2"}"#,
+            r#"{"op":"rank","query":"tea n1","analyzer":"unicode2"}"#,
         ];
         for q in queries {
-            let unicode = !q.contains("ascii1");
+            let analyzer = ["ascii1", "unicode2"]
+                .into_iter()
+                .find(|a| q.contains(a))
+                .unwrap_or("unicode1");
             let rebuilt = c.d0(q)?;
-            c.flush_ranked(if unicode { "unicode1" } else { "ascii1" })?;
+            c.flush_ranked(analyzer)?;
             drop(c);
             c = open_a(&v)?;
             assert_eq!(c.d0(q)?, rebuilt);
@@ -594,7 +629,7 @@ mod tests {
         let first = c.d0(Q)?;
         c.flush_ranked("unicode1")?;
         assert_eq!(c.rank_status(), "saved");
-        let p = path(&c, true, 0);
+        let p = path(&c, Analyzer::Unicode1, 0);
         drop(c);
         let mut data = fs::read(&p)?;
         // A damaged trailer is not recognised as a saved view at all, so only the first reports damage.
@@ -612,7 +647,7 @@ mod tests {
         c.d0(Q)?;
         assert_eq!(c.rank_status(), "rebuilt");
         c.flush_ranked("unicode1")?;
-        assert!(path(&c, true, 1).exists());
+        assert!(path(&c, Analyzer::Unicode1, 1).exists());
         Ok(())
     }
     /// Body pages are checked as they are read: damaged or swapped ones are never served, the query is answered
@@ -628,7 +663,7 @@ mod tests {
         let whole = c.d0(Q)?;
         let bare = r#"{"op":"rank","query":"ginger","max_total_snippet_bytes":0}"#;
         c.flush_ranked("unicode1")?;
-        let p = path(&c, true, 0);
+        let p = path(&c, Analyzer::Unicode1, 0);
         drop(c);
         let good = fs::read(&p)?;
         let mut flipped = good.clone();
